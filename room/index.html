@@ -375,6 +375,13 @@ const _hc = new Map();
 let _hid = 0;
 function HX(hex) {
   let v = _hc.get(hex); if (v) return v;
+  /* mixCss/darkCss/lightCss가 돌려주는 'rgb(r,g,b)' 문자열도 색으로 파싱 (예전엔 NaN이 돼 검게 나옴) */
+  if (typeof hex === 'string' && hex.slice(0, 3) === 'rgb') {
+    const p = hex.replace(/[^0-9.,]/g, '').split(',');
+    v = [parseFloat(p[0]), parseFloat(p[1]), parseFloat(p[2])];
+    v._id = ++_hid;
+    _hc.set(hex, v); return v;
+  }
   let s = hex.charAt(0) === '#' ? hex.slice(1) : hex;
   if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
   v = [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
@@ -394,21 +401,22 @@ function mixCss(a, b, t) { const c = mixH(a, b, t); return css(c[0], c[1], c[2])
 const canvas = $('#c');
 let ctx = canvas.getContext('2d');
 const htmlEl = document.documentElement;
-const K_LAYOUT = 'miniroom_layout_v1', K_THEME = 'miniroom_theme_v1', K_SLOTS = 'miniroom_slots_v1';
+/* v2 keys: 16×8 화이트&우드 기본 집이 기존 저장 배치(12×6) 위에 바로 보이도록 저장 키를 올림. 슬롯은 호환 유지. */
+const K_LAYOUT = 'miniroom_layout_v2', K_THEME = 'miniroom_theme_v2', K_SLOTS = 'miniroom_slots_v1';
 
 const WALLS = [
-  { id: 'cream', name: '크림', col: '#efe6d4', trim: '#fbf7ec' },
-  { id: 'beige', name: '베이지', col: '#e2d0b4', trim: '#f7efe0' },
-  { id: 'sage', name: '세이지', col: '#c3d3bf', trim: '#eef4ea' },
-  { id: 'blue', name: '블루그레이', col: '#c4d0dc', trim: '#eef2f6' },
+  { id: 'ivory', name: '아이보리', col: '#f6f3ee', trim: '#ffffff' },
+  { id: 'oat', name: '오트밀', col: '#ece3d4', trim: '#fcf9f3' },
+  { id: 'sage', name: '세이지', col: '#d5e0d1', trim: '#f3f8f1' },
+  { id: 'mist', name: '미스트 블루', col: '#d3dbe1', trim: '#f2f6f9' },
   { id: 'charcoal', name: '딥차콜', col: '#4d525d', trim: '#7c828e' },
 ];
 const FLOORS = [
-  { id: 'wood', name: '내추럴 우드', base: '#d8b183', line: 'rgba(118,76,38,0.24)' },
-  { id: 'herring', name: '헤링본', base: '#c99b6b', line: 'rgba(96,60,28,0.30)' },
-  { id: 'tile', name: '화이트 타일', base: '#f1ece2', line: 'rgba(148,136,114,0.45)' },
-  { id: 'terrazzo', name: '테라조', base: '#e8e1d3' },
-  { id: 'walnut', name: '월넛', base: '#8d6547', line: 'rgba(40,24,12,0.36)' },
+  { id: 'herring', name: '라이트 오크 헤링본', base: '#e3cbaa', line: 'rgba(150,108,64,0.24)' },
+  { id: 'wood', name: '내추럴 오크', base: '#dcc09a', line: 'rgba(128,88,48,0.19)' },
+  { id: 'tile', name: '화이트 타일', base: '#f4f0e8', line: 'rgba(156,146,126,0.40)' },
+  { id: 'terrazzo', name: '테라조', base: '#ece6da' },
+  { id: 'walnut', name: '웜 월넛', base: '#8d6547', line: 'rgba(40,24,12,0.36)' },
 ];
 const WEATHERS = [
   { id: 'clear', name: '맑음', icon: '☀️' },
@@ -439,15 +447,17 @@ let undoStack = [], redoStack = [];
 /* ══════════════════════════════════════════════════════════════
    3. camera & projection
    ══════════════════════════════════════════════════════════════ */
+/* 집 치수: 16 × 8 (예전 12 × 6) */
+const GW = 16, GD = 8, ROOM_X1 = 8.8, KITCH_X1 = 12.6, KITCH_Z1 = 4.6;
 const ZONES = {
-  all: { x0: 0, x1: 12, z0: 0, z1: 6 },
-  room: { x0: 0, x1: 6.5, z0: 0, z1: 6 },
-  kitchen: { x0: 6.5, x1: 9.6, z0: 0, z1: 3.4 },
-  entry: { x0: 6.5, x1: 9.6, z0: 3.4, z1: 6 },
-  bath: { x0: 9.6, x1: 12, z0: 0, z1: 6 },
+  all: { x0: 0, x1: GW, z0: 0, z1: GD },
+  room: { x0: 0, x1: ROOM_X1, z0: 0, z1: GD },
+  kitchen: { x0: ROOM_X1, x1: KITCH_X1, z0: 0, z1: KITCH_Z1 },
+  entry: { x0: ROOM_X1, x1: KITCH_X1, z0: KITCH_Z1, z1: GD },
+  bath: { x0: KITCH_X1, x1: GW, z0: 0, z1: GD },
 };
-const cam = { yaw: 0.16, pitch: 0.70, zoom: 1, tx: 6.0, tz: 3.05, ty: 0.9 };
-const goal = { yaw: 0.16, pitch: 0.70, zoom: 1, tx: 6.0, tz: 3.05 };
+const cam = { yaw: 0.16, pitch: 0.70, zoom: 1, tx: 8.0, tz: 4.0, ty: 0.9 };
+const goal = { yaw: 0.16, pitch: 0.70, zoom: 1, tx: 8.0, tz: 4.0 };
 const ZMIN = 0.72, ZMAX = 5.4;
 
 let W = 390, H = 844, DPR = 1;
@@ -459,7 +469,7 @@ let FIRE = 0;           // smoothed fire blend 0..1
 let snapMode = false;   // true while rendering export photo
 let activeZone = 'all';
 
-function baseScale() { return Math.min(W / 14.8, H / 10.2); }
+function baseScale() { return Math.min(W / 18.4, H / 12.8); }
 function setupProjection() {
   cosY = Math.cos(cam.yaw); sinY = Math.sin(cam.yaw);
   sinP = Math.sin(cam.pitch); cosP = Math.cos(cam.pitch);
@@ -623,11 +633,11 @@ function darkCss(hex, f) { const c = HX(hex); return css(c[0] * f, c[1] * f, c[2
 function lightCss(hex, f) { const c = HX(hex); return css(lerp(c[0], 255, f), lerp(c[1], 255, f), lerp(c[2], 255, f)); }
 let TIME = 0;
 const lit = () => Math.max(NIGHT, FIRE * 0.85);
-const RUG_ACC = ['#cf6b45', '#3f6b52', '#a67c52', '#4a5d7e', '#b9563f'];
+const RUG_ACC = ['#c9b294', '#a9b79f', '#cbb79c', '#b9c2c8', '#d3b9a6'];
 
 function bSofa(o) {
-  const c = o.col, dk = mixCss(c, '#3a2418', 0.24), lt = mixCss(c, '#fff6e8', 0.18);
-  for (const sx of [-0.86, 0.86]) for (const sz of [-0.34, 0.34]) B(o, sx, 0, sz, 0.08, 0.12, 0.08, '#6b4a2f');
+  const c = o.col, dk = mixCss(c, '#6a5642', 0.26), lt = mixCss(c, '#fffaf0', 0.2);
+  for (const sx of [-0.86, 0.86]) for (const sz of [-0.34, 0.34]) B(o, sx, 0, sz, 0.08, 0.12, 0.08, '#b08659');
   B(o, 0, 0.12, 0.02, 1.86, 0.3, 0.86, c);
   B(o, 0, 0.12, -0.31, 2.0, 0.76, 0.3, dk);
   B(o, -0.9, 0.12, 0, 0.2, 0.56, 0.95, dk);
@@ -636,12 +646,14 @@ function bSofa(o) {
   B(o, 0.42, 0.42, 0.06, 0.8, 0.16, 0.68, lt);
   B(o, -0.42, 0.5, -0.13, 0.8, 0.36, 0.14, lt);
   B(o, 0.42, 0.5, -0.13, 0.8, 0.36, 0.14, lt);
-  B(o, -0.56, 0.5, -0.01, 0.34, 0.34, 0.12, '#e2b04a', { ry: 0.3 });
-  B(o, 0.55, 0.5, -0.01, 0.3, 0.3, 0.11, '#f3e6cf', { ry: -0.25 });
+  /* 베이지 · 세이지 쿠션 + 니트 담요 */
+  B(o, -0.56, 0.5, -0.01, 0.34, 0.34, 0.12, '#c9b79a', { ry: 0.3 });
+  B(o, 0.55, 0.5, -0.01, 0.3, 0.3, 0.11, '#9fb294', { ry: -0.25 });
+  B(o, 0.74, 0.3, 0.12, 0.34, 0.3, 0.62, '#d8c7ab', { ry: 0.06 });
 }
 
 function bBed(o) {
-  const c = o.col, wood = '#b98a5e', woodD = '#9c7048';
+  const c = o.col, wood = '#c79c6e', woodD = '#a87f55';
   B(o, 0, 0, -1.0, 1.55, 0.95, 0.12, woodD);
   B(o, 0, 0.72, -1.0, 1.47, 0.14, 0.16, wood);
   for (const sx of [-0.66, 0.66]) for (const sz of [-0.9, 0.9]) B(o, sx, 0, sz, 0.1, 0.08, 0.1, woodD);
@@ -651,11 +663,11 @@ function bBed(o) {
   B(o, 0, 0.47, -0.05, 1.44, 0.1, 0.14, mixCss(c, '#ffffff', 0.42));
   B(o, -0.36, 0.48, -0.72, 0.62, 0.15, 0.36, '#fffdf8', { ry: 0.06 });
   B(o, 0.36, 0.48, -0.72, 0.62, 0.15, 0.36, '#fffdf8', { ry: -0.06 });
-  B(o, 0.02, 0.56, 0.78, 1.1, 0.045, 0.3, '#e9dcc4');
+  B(o, 0.02, 0.56, 0.78, 1.1, 0.045, 0.3, '#cdb99c');
 }
 
 function bDesk(o) {
-  const top = o.col, woodD = mixCss(top, '#3a2412', 0.2), dark = '#2b303a', dark2 = '#363c48';
+  const top = o.col, woodD = o.ci === 0 ? '#bd9569' : darkCss(top, 0.72), dark = '#2b303a', dark2 = '#363c48';
   B(o, 0, 0.72, 0, 1.85, 0.07, 0.82, top, { topCol: lightCss(top, 0.16) });
   B(o, -0.87, 0, 0, 0.08, 0.72, 0.74, woodD);
   B(o, 0.87, 0, 0, 0.08, 0.72, 0.74, woodD);
@@ -683,7 +695,7 @@ function bDesk(o) {
   B(o, 0.73, 0.4, 0.142, 0.16, 0.045, 0.014, rgbc, { emis: true, noCull: true });
   /* headset + mug */
   EL(o, -0.76, 0.86, 0.14, 0.09, 0.09, dark, { bias: 0.04 });
-  EL(o, -0.76, 0.85, 0.15, 0.05, 0.045, '#d6623b', { bias: 0.05 });
+  EL(o, -0.76, 0.85, 0.15, 0.05, 0.045, '#c98a6c', { bias: 0.05 });
   CY(o, 0.06, 0.79, -0.04, 0.1, 0.05, 0.048, '#f3ece0', { seg: 10 });
   addGlow(GX(o, 0, -0.12), 1.06, GZ(o, 0, -0.12), 1.05, [150, 220, 255], 0.20 * NIGHT);
 }
@@ -695,18 +707,19 @@ function bChair(o) {
   B(o, 0, 0.4, 0.02, 0.5, 0.09, 0.5, c);
   B(o, 0, 0.49, -0.21, 0.46, 0.6, 0.09, c);
   B(o, 0, 0.62, -0.155, 0.3, 0.26, 0.02, dk);
-  B(o, 0, 1.09, -0.21, 0.24, 0.13, 0.1, '#e2b04a');
+  B(o, 0, 1.09, -0.21, 0.24, 0.13, 0.1, '#c9b79a');
   for (const sx of [-0.27, 0.27]) B(o, sx, 0.45, 0.02, 0.06, 0.2, 0.3, dk);
 }
 
 function bTv(o) {
-  const wood = o.col, dk = mixCss(wood, '#1a120c', 0.3), dark = '#23272f';
-  B(o, 0, 0.07, 0, 1.56, 0.34, 0.4, wood, { topCol: lightCss(wood, 0.14) });
-  for (const sx of [-0.68, 0.68]) B(o, sx, 0, 0, 0.08, 0.07, 0.34, '#7a5a3a');
+  const wood = o.col, isW = o.ci === 0, dk = isW ? '#e6dfd2' : mixCss(wood, '#1a120c', 0.3), dark = '#23272f';
+  const frame = isW ? '#c79c6e' : darkCss(wood, 0.74);
+  B(o, 0, 0.07, 0, 1.56, 0.34, 0.4, wood, { topCol: isW ? '#cfa87c' : lightCss(wood, 0.14) });
+  for (const sx of [-0.68, 0.68]) B(o, sx, 0, 0, 0.08, 0.07, 0.34, frame);
   B(o, -0.4, 0.14, 0.205, 0.62, 0.22, 0.02, dk);
   B(o, 0.4, 0.14, 0.205, 0.62, 0.22, 0.02, dk);
-  B(o, -0.4, 0.24, 0.222, 0.14, 0.025, 0.02, '#e8dcc4');
-  B(o, 0.4, 0.24, 0.222, 0.14, 0.025, 0.02, '#e8dcc4');
+  B(o, -0.4, 0.24, 0.222, 0.14, 0.025, 0.02, '#c79c6e');
+  B(o, 0.4, 0.24, 0.222, 0.14, 0.025, 0.02, '#c79c6e');
   B(o, 0, 0.41, -0.02, 0.36, 0.045, 0.2, dark);
   B(o, 0, 0.45, -0.06, 0.09, 0.12, 0.06, '#3a3f48');
   B(o, 0, 0.52, -0.06, 1.3, 0.74, 0.055, dark);
@@ -714,8 +727,8 @@ function bTv(o) {
   B(o, 0, 0.55, -0.021, 1.22, 0.18, 0.01, mixH('#3d4d69', '#f0a765', 0.3 + 0.35 * NIGHT), { emis: true, noCull: true });
   EL(o, 0.25, 1.06, -0.015, 0.06, 0.06, '#ffe7a8', { emis: true, bias: 0.02, flat: true, alpha: 0.9 });
   B(o, 0, 0.37, 0.12, 0.8, 0.06, 0.1, '#2e323a');
-  CY(o, -0.58, 0.41, 0.02, 0.12, 0.05, 0.06, '#d6623b', { seg: 10 });
-  EL(o, -0.58, 0.6, 0.02, 0.1, 0.12, '#5c8a55', { bias: 0.03 });
+  CY(o, -0.58, 0.41, 0.02, 0.12, 0.05, 0.06, '#c97b55', { seg: 10 });
+  EL(o, -0.58, 0.6, 0.02, 0.1, 0.12, '#558c5e', { bias: 0.03 });
   addGlow(GX(o, 0, -0.02), 0.9, GZ(o, 0, -0.02), 1.35, [120, 190, 255], 0.20 * NIGHT);
 }
 
@@ -728,26 +741,27 @@ function bRug(o) {
 }
 
 function bCoffee(o) {
-  const wood = o.col, dv = darkCss(wood, 0.82);
+  const wood = o.col, dv = o.ci === 0 ? '#bd9569' : darkCss(wood, 0.82);
   for (let i = 0; i < 3; i++) { const a = 90 + i * 120; const r = a * PI / 180; CY(o, Math.cos(r) * 0.32, 0, Math.sin(r) * 0.32, 0.4, 0.04, 0.032, dv, { seg: 8 }); }
   CY(o, 0, 0.4, 0, 0.07, 0.47, 0.47, wood, { seg: 20, topCol: lightCss(wood, 0.18) });
   CY(o, 0, 0.47, 0, 0.012, 0.4, 0.4, darkCss(wood, 0.93), { seg: 20 });
   CY(o, 0.12, 0.482, 0.08, 0.1, 0.062, 0.058, '#f6f0e4', { seg: 12 });
   CY(o, 0.12, 0.58, 0.08, 0.012, 0.05, 0.05, '#6b4326', { seg: 12 });
-  B(o, -0.16, 0.482, -0.06, 0.28, 0.035, 0.2, '#3f6b52', { ry: 0.35 });
-  B(o, -0.16, 0.517, -0.06, 0.28, 0.03, 0.2, '#d6623b', { ry: 0.35 });
-  CY(o, -0.08, 0.482, 0.22, 0.12, 0.045, 0.03, '#e9dcc4', { seg: 10 });
-  EL(o, -0.08, 0.67, 0.22, 0.07, 0.09, '#5c8a55', { bias: 0.05 });
+  B(o, -0.16, 0.482, -0.06, 0.28, 0.035, 0.2, '#8fa58e', { ry: 0.35 });
+  B(o, -0.16, 0.517, -0.06, 0.28, 0.03, 0.2, '#c98a6c', { ry: 0.35 });
+  CY(o, -0.08, 0.482, 0.22, 0.12, 0.045, 0.03, '#f3efe8', { seg: 10 });
+  EL(o, -0.08, 0.67, 0.22, 0.07, 0.09, '#558c5e', { bias: 0.05 });
+  EL(o, -0.14, 0.63, 0.2, 0.045, 0.055, '#3f6e49', { bias: 0.04 });
 }
 
 function bSidetable(o) {
-  const wood = o.col, dv = darkCss(wood, 0.8);
+  const wood = o.col, dv = o.ci === 0 ? '#bd9569' : darkCss(wood, 0.8);
   for (const sx of [-0.2, 0.2]) for (const sz of [-0.16, 0.16]) B(o, sx, 0, sz, 0.05, 0.07, 0.05, dv);
   B(o, 0, 0.07, 0, 0.5, 0.32, 0.44, wood);
   B(o, 0, 0.39, 0, 0.54, 0.035, 0.48, mixCss(wood, '#ffffff', 0.16));
   B(o, 0, 0.16, 0.222, 0.36, 0.14, 0.02, mixCss(wood, '#000000', 0.14));
-  CY(o, 0, 0.19, 0.238, 0.03, 0.025, 0.025, '#e8dcc4', { seg: 8 });
-  CY(o, 0, 0.425, 0, 0.09, 0.055, 0.045, '#e9dfd0', { seg: 12 });
+  CY(o, 0, 0.19, 0.238, 0.03, 0.025, 0.025, '#c79c6e', { seg: 8 });
+  CY(o, 0, 0.425, 0, 0.09, 0.055, 0.045, '#f3efe8', { seg: 12 });
   EL(o, 0, 0.6, 0, 0.13, 0.1, mixH('#f4ecdd', '#ffe2a2', NIGHT), { emis: true });
   addGlow(GX(o, 0, 0), 0.62, GZ(o, 0, 0), 0.75, [255, 214, 150], 0.06 + 0.34 * lit());
   addGlow(GX(o, 0, 0), 0.03, GZ(o, 0, 0), 0.9, [255, 190, 110], 0.10 * lit(), true);
@@ -755,8 +769,8 @@ function bSidetable(o) {
 
 function bLamp(o) {
   const c = o.col;
-  CY(o, 0, 0, 0, 0.04, 0.2, 0.2, darkCss(c, 0.55), { seg: 16 });
-  CY(o, 0, 0.04, 0, 1.06, 0.022, 0.022, '#9a958c', { seg: 8 });
+  CY(o, 0, 0, 0, 0.04, 0.2, 0.2, '#b8946c', { seg: 16 });
+  CY(o, 0, 0.04, 0, 1.06, 0.022, 0.022, '#b39a74', { seg: 8 });
   CY(o, 0, 1.1, 0, 0.3, 0.25, 0.17, mixH(c, '#ffe0a0', 0.2 + 0.8 * NIGHT), { seg: 18, emis: true });
   CY(o, 0, 1.4, 0, 0.03, 0.17, 0.06, mixH(c, '#ffe0a0', 0.25 + 0.75 * NIGHT), { seg: 18, emis: true });
   addGlow(GX(o, 0, 0), 1.24, GZ(o, 0, 0), 1.2, [255, 205, 130], 0.05 + 0.40 * lit());
@@ -764,39 +778,107 @@ function bLamp(o) {
 }
 
 function bPlant(o) {
-  const c = o.col;
-  CY(o, 0, 0, 0, 0.3, 0.15, 0.21, c, { seg: 14, topCol: '#6a4a33' });
-  CY(o, 0, 0.3, 0, 0.02, 0.19, 0.19, '#5d4130', { seg: 14 });
-  CY(o, 0, 0.3, 0, 0.3, 0.022, 0.016, '#5c7a4e', { seg: 6 });
-  const g1 = '#4f7f4b', g2 = '#6b9c5d', g3 = '#3f6b45';
-  EL(o, 0.0, 0.72, 0, 0.19, 0.12, g1, { bias: 0.01 });
-  EL(o, -0.16, 0.66, 0.02, 0.15, 0.1, g2, { bias: 0.02 });
-  EL(o, 0.16, 0.64, -0.02, 0.15, 0.1, g3, { bias: 0.02 });
-  EL(o, 0.02, 0.86, 0.02, 0.14, 0.11, g2, { bias: 0.03 });
-  EL(o, -0.09, 0.8, -0.05, 0.12, 0.09, g3, { bias: 0.035 });
-  EL(o, 0.12, 0.8, 0.05, 0.12, 0.08, g1, { bias: 0.035 });
-  EL(o, 0, 0.98, 0, 0.09, 0.11, g1, { bias: 0.045 });
+  /* 화이트 세라믹 / 웜 테라코타 화분 + 다층 초록 잎 */
+  const c = o.col, rim = mixCss(c, '#ffffff', 0.24), dk = mixCss(c, '#3a2a1c', 0.22);
+  const g1 = '#3f6e49', g2 = '#558c5e', g3 = '#6fa874', g4 = '#2d5436';
+  CY(o, 0, 0, 0, 0.035, 0.16, 0.17, dk, { seg: 16 });
+  CY(o, 0, 0.035, 0, 0.3, 0.15, 0.21, c, { seg: 16 });
+  CY(o, 0, 0.335, 0, 0.055, 0.216, 0.226, rim, { seg: 16, topCol: '#5a4535' });
+  CY(o, 0, 0.39, 0, 0.012, 0.19, 0.19, '#5a4535', { seg: 16 });
+  CY(o, 0, 0.39, 0, 0.38, 0.022, 0.014, '#4a6e48', { seg: 6 });
+  CY(o, -0.07, 0.39, 0.03, 0.5, 0.016, 0.012, '#4a6e48', { seg: 6 });
+  CY(o, 0.08, 0.39, -0.03, 0.42, 0.016, 0.012, '#4a6e48', { seg: 6 });
+  EL(o, -0.19, 0.74, 0.02, 0.16, 0.105, g1, { bias: 0.01 });
+  EL(o, 0.2, 0.7, -0.03, 0.16, 0.1, g4, { bias: 0.012 });
+  EL(o, 0, 0.78, 0.03, 0.2, 0.125, g2, { bias: 0.02 });
+  EL(o, -0.12, 0.95, -0.02, 0.15, 0.11, g3, { bias: 0.03 });
+  EL(o, 0.14, 0.92, 0.02, 0.16, 0.11, g1, { bias: 0.032 });
+  EL(o, 0.01, 1.08, 0, 0.14, 0.12, g2, { bias: 0.045 });
+  EL(o, -0.1, 1.16, 0.03, 0.1, 0.09, g3, { bias: 0.05 });
+  EL(o, 0.11, 1.2, -0.02, 0.09, 0.085, g2, { bias: 0.052 });
+  EL(o, 0.0, 1.28, 0, 0.075, 0.1, g1, { bias: 0.06 });
+  EL(o, -0.15, 0.86, 0.06, 0.06, 0.02, '#9cc79a', { bias: 0.036, alpha: 0.55, flat: true });
+  EL(o, 0.1, 0.99, 0.05, 0.055, 0.018, '#9cc79a', { bias: 0.04, alpha: 0.5, flat: true });
 }
 
 function bMonstera(o) {
-  const c = o.col;
-  CY(o, 0, 0, 0, 0.36, 0.2, 0.28, c, { seg: 16, topCol: '#5d4130' });
-  CY(o, 0, 0.36, 0, 0.02, 0.26, 0.26, '#5d4130', { seg: 16 });
-  CY(o, 0, 0.36, 0, 0.4, 0.03, 0.02, '#5c7a4e', { seg: 6 });
-  CY(o, -0.1, 0.36, 0.05, 0.5, 0.025, 0.018, '#5c7a4e', { seg: 6, });
-  CY(o, 0.1, 0.36, -0.05, 0.34, 0.025, 0.018, '#5c7a4e', { seg: 6, });
-  const g1 = '#3d6b45', g2 = '#55895a', g3 = '#2f5a3c';
-  EL(o, -0.2, 0.86, 0.04, 0.26, 0.18, g2, { bias: 0.02 });
-  EL(o, 0.22, 0.8, -0.03, 0.26, 0.17, g1, { bias: 0.02 });
-  EL(o, 0.02, 1.06, 0.02, 0.28, 0.2, g3, { bias: 0.03 });
-  EL(o, -0.16, 1.22, -0.02, 0.25, 0.17, g1, { bias: 0.04 });
-  EL(o, 0.16, 1.36, 0.03, 0.24, 0.17, g2, { bias: 0.045 });
-  EL(o, 0.0, 1.5, 0, 0.2, 0.17, g1, { bias: 0.05 });
-  EL(o, 0.0, 1.08, 0.03, 0.1, 0.02, '#7fb07a', { bias: 0.055, alpha: 0.8 });
+  const c = o.col, rim = mixCss(c, '#ffffff', 0.24), dk = mixCss(c, '#3a2a1c', 0.2);
+  const g1 = '#3f6e49', g2 = '#558c5e', g3 = '#6fa874', g4 = '#2d5436';
+  CY(o, 0, 0, 0, 0.04, 0.22, 0.23, dk, { seg: 18 });
+  CY(o, 0, 0.04, 0, 0.4, 0.2, 0.28, c, { seg: 18 });
+  CY(o, 0, 0.44, 0, 0.06, 0.286, 0.296, rim, { seg: 18, topCol: '#5a4535' });
+  CY(o, 0, 0.5, 0, 0.012, 0.25, 0.25, '#4e3b2e', { seg: 18 });
+  /* 잎줄기: 위로 갈수록 길게 퍼짐 */
+  CY(o, 0, 0.5, 0, 0.5, 0.03, 0.02, '#4a6e48', { seg: 6 });
+  CY(o, -0.11, 0.5, 0.05, 0.62, 0.026, 0.018, '#4a6e48', { seg: 6 });
+  CY(o, 0.12, 0.5, -0.04, 0.46, 0.026, 0.018, '#4a6e48', { seg: 6 });
+  CY(o, 0.05, 0.5, 0.1, 0.4, 0.022, 0.016, '#4a6e48', { seg: 6 });
+  CY(o, -0.06, 0.5, -0.09, 0.36, 0.022, 0.016, '#4a6e48', { seg: 6 });
+  /* 빽빽한 갈라진 잎사귀 (10겹) */
+  EL(o, -0.3, 1.0, 0.04, 0.24, 0.155, g2, { bias: 0.012 });
+  EL(o, 0.32, 0.94, -0.03, 0.24, 0.15, g1, { bias: 0.012 });
+  EL(o, 0.02, 1.12, 0.04, 0.27, 0.175, g4, { bias: 0.02 });
+  EL(o, -0.24, 1.3, -0.02, 0.23, 0.15, g1, { bias: 0.03 });
+  EL(o, 0.25, 1.42, 0.03, 0.23, 0.15, g3, { bias: 0.035 });
+  EL(o, -0.06, 1.56, 0.02, 0.22, 0.17, g2, { bias: 0.042 });
+  EL(o, 0.1, 1.72, -0.02, 0.2, 0.155, g1, { bias: 0.05 });
+  EL(o, -0.13, 1.8, 0.03, 0.14, 0.11, g3, { bias: 0.055 });
+  EL(o, 0.0, 1.94, 0, 0.12, 0.13, g2, { bias: 0.062 });
+  /* 잎맥 하이라이트와 갈라진 결 */
+  EL(o, 0.02, 1.14, 0.05, 0.1, 0.018, '#9cc79a', { bias: 0.03, alpha: 0.65, flat: true });
+  EL(o, 0.25, 1.43, 0.05, 0.08, 0.016, '#9cc79a', { bias: 0.042, alpha: 0.6, flat: true });
+  EL(o, -0.06, 1.58, 0.05, 0.08, 0.015, '#9cc79a', { bias: 0.05, alpha: 0.55, flat: true });
+  EL(o, -0.3, 1.0, 0.05, 0.012, 0.12, g4, { bias: 0.021, flat: true });
+  EL(o, 0.32, 0.94, 0.04, 0.012, 0.11, g4, { bias: 0.021, flat: true });
+}
+
+function bOlive(o) {
+  /* 올리브 나무: 슬림한 줄기 + 은녹색 잎 군락, 화이트 세라믹 화분 */
+  const c = o.col, rim = mixCss(c, '#ffffff', 0.24), dk = mixCss(c, '#3a2a1c', 0.2);
+  const g1 = '#6b8f6a', g2 = '#86a885', g3 = '#4f7355', g4 = '#a3c1a0';
+  CY(o, 0, 0, 0, 0.035, 0.16, 0.17, dk, { seg: 16 });
+  CY(o, 0, 0.035, 0, 0.32, 0.15, 0.21, c, { seg: 16 });
+  CY(o, 0, 0.355, 0, 0.05, 0.216, 0.226, rim, { seg: 16, topCol: '#5a4535' });
+  CY(o, 0, 0.405, 0, 0.015, 0.19, 0.19, '#5a4535', { seg: 16 });
+  CY(o, 0, 0.42, 0, 0.7, 0.048, 0.028, '#a58867', { seg: 10 });
+  CY(o, -0.1, 1.0, 0.03, 0.34, 0.026, 0.016, '#9a7c5e', { seg: 8 });
+  CY(o, 0.1, 1.06, -0.03, 0.32, 0.026, 0.016, '#9a7c5e', { seg: 8 });
+  CY(o, 0.01, 1.34, 0.02, 0.26, 0.022, 0.014, '#9a7c5e', { seg: 8 });
+  EL(o, -0.23, 1.34, 0.03, 0.2, 0.125, g3, { bias: 0.02 });
+  EL(o, 0.22, 1.4, -0.02, 0.2, 0.125, g1, { bias: 0.022 });
+  EL(o, 0, 1.53, 0.03, 0.23, 0.15, g2, { bias: 0.03 });
+  EL(o, -0.15, 1.66, -0.02, 0.16, 0.115, g1, { bias: 0.036 });
+  EL(o, 0.15, 1.72, 0.02, 0.16, 0.115, g3, { bias: 0.04 });
+  EL(o, 0, 1.85, 0, 0.16, 0.125, g4, { bias: 0.048 });
+  EL(o, -0.3, 1.24, -0.02, 0.09, 0.07, g2, { bias: 0.026 });
+  EL(o, 0.3, 1.28, 0.02, 0.09, 0.07, g1, { bias: 0.026 });
+  EL(o, 0.05, 1.56, 0.06, 0.07, 0.025, '#c9dcc4', { bias: 0.04, alpha: 0.7, flat: true });
+  EL(o, -0.2, 1.36, 0.05, 0.06, 0.022, '#c9dcc4', { bias: 0.03, alpha: 0.6, flat: true });
+}
+
+function bSnake(o) {
+  /* 산세베리아: 칼날처럼 솟은 잎, 화이트 세라믹 화분 */
+  const c = o.col, rim = mixCss(c, '#ffffff', 0.24), dk = mixCss(c, '#3a2a1c', 0.2);
+  const g1 = '#2d5436', g2 = '#3f6e49', g3 = '#558c5e', g4 = '#6fa874';
+  CY(o, 0, 0, 0, 0.03, 0.13, 0.14, dk, { seg: 14 });
+  CY(o, 0, 0.03, 0, 0.3, 0.13, 0.185, c, { seg: 14 });
+  CY(o, 0, 0.33, 0, 0.045, 0.19, 0.196, rim, { seg: 14, topCol: '#5a4535' });
+  CY(o, 0, 0.375, 0, 0.012, 0.165, 0.165, '#5a4535', { seg: 14 });
+  CY(o, 0, 0.38, 0, 0.62, 0.055, 0.02, g2, { seg: 8 });
+  CY(o, -0.075, 0.38, 0.02, 0.48, 0.05, 0.02, g3, { seg: 8 });
+  CY(o, 0.085, 0.38, -0.02, 0.52, 0.05, 0.02, g1, { seg: 8 });
+  CY(o, -0.04, 0.38, -0.085, 0.38, 0.045, 0.018, g1, { seg: 8 });
+  CY(o, 0.055, 0.38, 0.085, 0.42, 0.045, 0.018, g3, { seg: 8 });
+  CY(o, -0.115, 0.38, -0.04, 0.3, 0.04, 0.016, g4, { seg: 8 });
+  CY(o, 0.125, 0.38, 0.04, 0.32, 0.04, 0.016, g2, { seg: 8 });
+  CY(o, 0, 0.38, 0.11, 0.3, 0.04, 0.016, g2, { seg: 8 });
+  EL(o, 0, 0.62, 0.04, 0.012, 0.21, '#9cc79a', { bias: 0.01, flat: true, alpha: 0.55 });
+  EL(o, -0.075, 0.56, 0.055, 0.01, 0.16, '#9cc79a', { bias: 0.01, flat: true, alpha: 0.5 });
+  EL(o, 0.085, 0.6, 0.01, 0.01, 0.17, '#9cc79a', { bias: 0.01, flat: true, alpha: 0.5 });
 }
 
 function bFireplace(o) {
-  const stone = o.col, stD = mixCss(stone, '#2a1c14', 0.24), wood = '#c69b6d';
+  const stone = o.col, stD = mixCss(stone, '#2a1c14', 0.24), wood = '#c79c6e';
   B(o, 0, 0, 0, 1.1, 1.02, 0.5, stone);
   B(o, 0, 1.02, 0.02, 1.2, 0.07, 0.56, wood, { topCol: lightCss(wood, 0.15) });
   B(o, 0, 0.12, 0.245, 0.62, 0.6, 0.05, '#2a1d18');
@@ -807,8 +889,10 @@ function bFireplace(o) {
   /* mantel decor: candle + tiny plant */
   CY(o, -0.38, 1.09, 0.02, 0.12, 0.035, 0.035, '#f3ece0', { seg: 8 });
   EL(o, -0.38, 1.25, 0.02, 0.022, 0.04, '#ffd98a', { emis: true, bias: 0.04 });
-  CY(o, 0.36, 1.09, 0.02, 0.09, 0.05, 0.06, '#d6623b', { seg: 10 });
-  EL(o, 0.36, 1.24, 0.02, 0.09, 0.09, '#5c8a55', { bias: 0.04 });
+  CY(o, 0.36, 1.09, 0.02, 0.09, 0.05, 0.06, '#f3f0ea', { seg: 10 });
+  EL(o, 0.36, 1.24, 0.02, 0.09, 0.09, '#558c5e', { bias: 0.04 });
+  EL(o, 0.3, 1.19, 0.03, 0.05, 0.06, '#3f6e49', { bias: 0.035 });
+  EL(o, 0.42, 1.2, 0.02, 0.05, 0.06, '#6fa874', { bias: 0.035 });
   addGlow(GX(o, 0, 0.34), 0.45, GZ(o, 0, 0.34), 0.9, [255, 150, 70], 0.55 * FIRE);
   addGlow(GX(o, 0, 0.75), 0.03, GZ(o, 0, 0.75), 1.9, [255, 150, 70], 0.32 * FIRE, true);
 }
@@ -833,13 +917,13 @@ function bDogbowl(o) {
 }
 
 function bBookshelf(o) {
-  const c = o.col, dk = mixCss(c, '#000000', 0.24);
+  const c = o.col, isW = o.ci === 0, dk = isW ? '#e8e1d5' : mixCss(c, '#000000', 0.24);
   B(o, -0.44, 0, 0, 0.06, 1.62, 0.34, c);
   B(o, 0.44, 0, 0, 0.06, 1.62, 0.34, c);
   B(o, 0, 0, -0.155, 0.88, 1.62, 0.03, dk);
   const shelves = [0.02, 0.42, 0.82, 1.22, 1.56];
   for (const y of shelves) B(o, 0, y, 0, 0.88, 0.05, 0.32, c);
-  const bcols = ['#d6623b', '#3f6b52', '#e2b04a', '#4a5d7e', '#e9dcc4', '#9db99b', '#c96b5a'];
+  const bcols = ['#c98a6a', '#6f8a72', '#d9c3a0', '#7d8a99', '#efe6d6', '#a9bba0', '#c79c6e'];
   for (let s = 0; s < 4; s++) {
     let x = -0.38, k = 0;
     while (x < 0.3) {
@@ -848,33 +932,37 @@ function bBookshelf(o) {
       x += w + 0.012; k++;
     }
   }
-  CY(o, -0.2, 1.61, 0, 0.12, 0.07, 0.09, '#e9dcc4', { seg: 10 });
-  EL(o, -0.2, 1.8, 0, 0.11, 0.1, '#5c8a55', { bias: 0.05 });
+  CY(o, -0.2, 1.61, 0, 0.12, 0.07, 0.09, '#f3f0ea', { seg: 10 });
+  EL(o, -0.2, 1.8, 0, 0.11, 0.1, '#558c5e', { bias: 0.05 });
+  EL(o, -0.27, 1.75, 0.02, 0.06, 0.07, '#3f6e49', { bias: 0.045 });
+  EL(o, -0.13, 1.74, 0, 0.06, 0.07, '#6fa874', { bias: 0.045 });
 }
 
 function bTable(o) {
-  const top = o.col, leg = darkCss(top, 0.8);
+  const top = o.col, leg = o.ci === 0 ? '#bd9569' : darkCss(top, 0.8);
   B(o, 0, 0.86, 0, 1.4, 0.07, 0.8, top, { topCol: lightCss(top, 0.15) });
   for (const sx of [-0.6, 0.6]) for (const sz of [-0.3, 0.3]) B(o, sx, 0, sz, 0.08, 0.86, 0.08, leg);
   B(o, 0, 0.64, 0, 1.2, 0.05, 0.06, leg);
-  CY(o, 0.1, 0.93, 0, 0.07, 0.15, 0.2, '#f3ece0', { seg: 14 });
-  EL(o, 0.03, 1.0, 0, 0.07, 0.06, '#e2b04a', { bias: 0.02 });
-  EL(o, 0.15, 1.0, 0.03, 0.07, 0.06, '#d6623b', { bias: 0.03 });
-  EL(o, 0.09, 1.06, -0.03, 0.06, 0.055, '#8fb35a', { bias: 0.04 });
-  CY(o, -0.46, 0.93, 0, 0.16, 0.05, 0.03, '#3f6b52', { seg: 10 });
-  EL(o, -0.46, 1.17, 0, 0.06, 0.1, '#e9a7a0', { bias: 0.05 });
+  CY(o, 0.1, 0.93, 0, 0.07, 0.15, 0.2, '#f3efe8', { seg: 14 });
+  EL(o, 0.03, 1.0, 0, 0.07, 0.06, '#e3c58c', { bias: 0.02 });
+  EL(o, 0.15, 1.0, 0.03, 0.07, 0.06, '#d99a7c', { bias: 0.03 });
+  EL(o, 0.09, 1.06, -0.03, 0.06, 0.055, '#6fa874', { bias: 0.04 });
+  CY(o, -0.46, 0.93, 0, 0.16, 0.05, 0.03, '#f3f0ea', { seg: 10 });
+  EL(o, -0.46, 1.17, 0, 0.06, 0.1, '#6fa874', { bias: 0.05 });
+  EL(o, -0.52, 1.12, 0.02, 0.045, 0.07, '#3f6e49', { bias: 0.045 });
+  EL(o, -0.4, 1.11, 0, 0.045, 0.07, '#558c5e', { bias: 0.045 });
 }
 
 function bStool(o) {
   const c = o.col;
-  CY(o, 0, 0, 0, 0.04, 0.19, 0.17, darkCss(c, 0.55), { seg: 12 });
-  CY(o, 0, 0.04, 0, 0.44, 0.03, 0.03, '#7b7f85', { seg: 8 });
-  CY(o, 0, 0.24, 0, 0.02, 0.12, 0.12, '#7b7f85', { seg: 10 });
+  CY(o, 0, 0, 0, 0.04, 0.19, 0.17, '#b8946c', { seg: 12 });
+  CY(o, 0, 0.04, 0, 0.44, 0.03, 0.03, '#b39a74', { seg: 8 });
+  CY(o, 0, 0.24, 0, 0.02, 0.12, 0.12, '#b39a74', { seg: 10 });
   CY(o, 0, 0.46, 0, 0.1, 0.21, 0.19, c, { seg: 16, topCol: lightCss(c, 0.2) });
 }
 
 function bCattower(o) {
-  const c = o.col, cream = '#e9dcc4', wood = '#c69b6d';
+  const c = o.col, cream = '#efe8db', wood = '#c79c6e';
   B(o, 0, 0, 0, 0.7, 0.08, 0.7, cream);
   CY(o, -0.22, 0.08, -0.22, 0.55, 0.05, 0.05, wood, { seg: 10 });
   B(o, -0.1, 0.63, -0.12, 0.5, 0.07, 0.5, cream);
@@ -886,7 +974,7 @@ function bCattower(o) {
   CY(o, 0, 1.11, 0, 0.42, 0.04, 0.04, wood, { seg: 8 });
   B(o, 0, 1.53, 0, 0.4, 0.05, 0.34, cream);
   const sw = Math.sin(TIME * 2.2) * 0.035;
-  EL(o, 0.16 + sw, 1.0, 0.28, 0.06, 0.06, '#d6623b', { bias: 0.05 });
+  EL(o, 0.16 + sw, 1.0, 0.28, 0.06, 0.06, '#c98a6c', { bias: 0.05 });
 }
 
 function bTurn(o) {
@@ -895,7 +983,7 @@ function bTurn(o) {
   B(o, 0, 0.06, 0, 0.6, 0.1, 0.44, c);
   B(o, 0, 0.16, 0, 0.6, 0.035, 0.44, dk);
   CY(o, -0.08, 0.195, 0, 0.02, 0.17, 0.17, '#1e1e22', { seg: 18 });
-  CY(o, -0.08, 0.215, 0, 0.006, 0.09, 0.09, '#d6623b', { seg: 14 });
+  CY(o, -0.08, 0.215, 0, 0.006, 0.09, 0.09, '#c98a6c', { seg: 14 });
   CY(o, -0.08, 0.214, 0, 0.01, 0.015, 0.015, '#e9e0d0', { seg: 8 });
   CY(o, 0.2, 0.195, 0.11, 0.05, 0.022, 0.022, '#9aa0a4', { seg: 8 });
   B(o, 0.2, 0.23, 0.07, 0.03, 0.03, 0.26, '#9aa0a4');
@@ -923,13 +1011,13 @@ function bAirfryer(o) {
 }
 
 function bVanity(o) {
-  const wood = o.col, dk = darkCss(wood, 0.84);
+  const wood = o.col, dk = o.ci === 0 ? '#bd9569' : darkCss(wood, 0.84);
   B(o, 0, 0.64, 0, 1.0, 0.06, 0.45, wood, { topCol: lightCss(wood, 0.16) });
   B(o, -0.44, 0, 0.02, 0.06, 0.64, 0.4, dk);
   B(o, 0.44, 0, 0.02, 0.06, 0.64, 0.4, dk);
   B(o, 0, 0.42, -0.02, 0.82, 0.16, 0.38, mixCss(wood, '#000000', 0.12));
-  B(o, -0.2, 0.48, 0.176, 0.14, 0.03, 0.02, '#e8dcc4');
-  B(o, 0.2, 0.48, 0.176, 0.14, 0.03, 0.02, '#e8dcc4');
+  B(o, -0.2, 0.48, 0.176, 0.14, 0.03, 0.02, '#c79c6e');
+  B(o, 0.2, 0.48, 0.176, 0.14, 0.03, 0.02, '#c79c6e');
   B(o, -0.2, 0.64, -0.16, 0.04, 0.42, 0.04, dk);
   B(o, 0.2, 0.64, -0.16, 0.04, 0.42, 0.04, dk);
   EL(o, 0, 1.06, -0.14, 0.31, 0.31, '#c69b6d', { bias: -0.01 });
@@ -941,14 +1029,14 @@ function bVanity(o) {
 }
 
 function bRack(o) {
-  const c = o.col, metal = '#6f6f73';
+  const c = o.col, metal = '#b39a74';
   for (const sx of [-0.52, 0.52]) { B(o, sx, 0, 0, 0.05, 1.64, 0.05, metal); B(o, sx, 0, 0, 0.05, 0.04, 0.42, metal); }
   B(o, 0, 1.62, 0, 1.09, 0.04, 0.04, metal);
-  const cols = ['#d6623b', '#3f6b52', '#e9dcc4', '#4a5d7e', '#e2b04a'];
+  const cols = ['#d9c4a6', '#8fa58e', '#f1ece2', '#a7b0ba', '#c79c6e'];
   for (let i = 0; i < 5; i++) { const x = -0.38 + i * 0.19; B(o, x, 0.72, 0, 0.16, 0.86 - (i % 2) * 0.1, 0.26, cols[i]); }
   B(o, 0, 0.14, 0, 1.0, 0.04, 0.3, c);
-  B(o, -0.28, 0.18, 0, 0.36, 0.22, 0.26, '#e9dcc4');
-  B(o, 0.24, 0.18, 0, 0.3, 0.3, 0.24, '#9db99b');
+  B(o, -0.28, 0.18, 0, 0.36, 0.22, 0.26, '#f1ece2');
+  B(o, 0.24, 0.18, 0, 0.3, 0.3, 0.24, '#a9bba0');
 }
 
 function bAircon(o) {
@@ -968,7 +1056,7 @@ function bCushion(o) {
 }
 
 function bCampChair(o) {
-  const c = o.col, wood = '#c69b6d';
+  const c = o.col, wood = '#c79c6e';
   for (const sx of [-0.26, 0.26]) B(o, sx, 0, 0.02, 0.045, 0.44, 0.045, wood);
   B(o, 0, 0.3, 0.22, 0.54, 0.04, 0.045, wood);
   B(o, 0, 0.3, -0.22, 0.54, 0.04, 0.045, wood);
@@ -982,129 +1070,146 @@ function bSideTable(o) {
   CY(o, 0, 0.02, 0, 0.03, 0.16, 0.16, darkCss(c, 0.55), { seg: 12 });
   CY(o, 0, 0.05, 0, 0.45, 0.024, 0.024, darkCss(c, 0.7), { seg: 8 });
   CY(o, 0, 0.5, 0, 0.055, 0.22, 0.22, c, { seg: 16, topCol: lightCss(c, 0.18) });
-  B(o, 0.02, 0.555, 0, 0.22, 0.03, 0.16, '#3f6b52', { ry: 0.4 });
+  B(o, 0.02, 0.555, 0, 0.22, 0.03, 0.16, '#8fa58e', { ry: 0.4 });
   CY(o, -0.08, 0.56, 0.07, 0.07, 0.04, 0.04, '#f3ece0', { seg: 10 });
 }
 
 function bShoeCabinet(o) {
-  const wood = o.col, dk = darkCss(wood, 0.72);
+  const wood = o.col, isW = o.ci === 0, dk = isW ? '#d9d1c2' : darkCss(wood, 0.72);
   B(o, 0, 0.08, 0, 1.1, 0.72, 0.34, wood);
-  B(o, 0, 0, 0, 1.06, 0.08, 0.3, dk);
-  B(o, 0, 0.8, 0, 1.16, 0.05, 0.4, mixCss(wood, '#ffffff', 0.2));
+  B(o, 0, 0, 0, 1.06, 0.08, 0.3, isW ? '#bd9569' : dk);
+  B(o, 0, 0.8, 0, 1.16, 0.05, 0.4, isW ? '#cfa87c' : mixCss(wood, '#ffffff', 0.2));
   for (let i = 0; i < 8; i++) B(o, -0.44 + i * 0.125, 0.16, 0.172, 0.02, 0.56, 0.012, dk);
-  CY(o, 0.32, 0.85, 0, 0.03, 0.1, 0.09, '#e9dcc4', { seg: 12 });
-  CY(o, -0.3, 0.85, 0, 0.12, 0.04, 0.03, '#3f6b52', { seg: 10 });
-  EL(o, -0.3, 1.04, 0, 0.05, 0.08, '#e9a7a0', { bias: 0.05 });
+  CY(o, 0.32, 0.85, 0, 0.03, 0.1, 0.09, '#f3f0ea', { seg: 12 });
+  CY(o, -0.3, 0.85, 0, 0.12, 0.04, 0.03, '#558c5e', { seg: 10 });
+  EL(o, -0.3, 1.04, 0, 0.05, 0.08, '#6fa874', { bias: 0.05 });
+  EL(o, -0.36, 0.98, 0.02, 0.035, 0.05, '#3f6e49', { bias: 0.045 });
+  EL(o, -0.24, 0.97, 0, 0.035, 0.05, '#558c5e', { bias: 0.045 });
 }
 
 const LIBS = {
-  sofa: { name: '소파', emoji: '🛋️', w: 2.0, d: 0.95, h: 0.86, pal: ['#d6623b', '#3f6b52', '#e7dcc8', '#d9a441', '#4a5d7e'], build: bSofa },
-  bed: { name: '침대', emoji: '🛏️', w: 1.55, d: 2.05, h: 0.95, pal: ['#d6623b', '#3f6b52', '#7f9c7a', '#e2b04a', '#8a6e5c'], build: bBed },
-  desk: { name: '듀얼모니터 책상', emoji: '🖥️', w: 1.85, d: 0.82, h: 1.3, pal: ['#c69b6d', '#e7dcc8', '#6b4a3a', '#3f6b52'], build: bDesk },
-  chair: { name: '게이밍 체어', emoji: '🎮', w: 0.6, d: 0.58, h: 1.2, pal: ['#3b3a38', '#d6623b', '#3f6b52', '#e7dcc8', '#4a5d7e'], build: bChair },
-  tv: { name: 'TV·거실장', emoji: '📺', w: 1.7, d: 0.42, h: 1.3, pal: ['#c69b6d', '#e7dcc8', '#3f4d3f', '#d6623b'], build: bTv },
-  rug: { name: '러그', emoji: '🧶', w: 2.6, d: 1.9, h: 0.06, pal: ['#e9dcc4', '#cfd9c4', '#e6d2b5', '#c9d3dd', '#edd3c8'], build: bRug },
-  coffee: { name: '원형 테이블', emoji: '🪵', w: 0.95, d: 0.95, h: 0.62, pal: ['#c69b6d', '#e7dcc8', '#3f6b52', '#d6623b'], build: bCoffee },
-  sidetable: { name: '무드등 협탁', emoji: '🕯️', w: 0.54, d: 0.5, h: 0.72, pal: ['#c69b6d', '#e9dfcf', '#3f6b52', '#d6623b'], build: bSidetable },
-  lamp: { name: '장스탠드', emoji: '💡', w: 0.5, d: 0.5, h: 1.45, pal: ['#e9dcc4', '#d6623b', '#3f6b52', '#d9a441', '#4a5d7e'], build: bLamp },
-  plant: { name: '화분', emoji: '🪴', w: 0.56, d: 0.56, h: 1.1, pal: ['#d6623b', '#e9e0d0', '#3f6b52', '#a67c52'], build: bPlant },
-  monstera: { name: '몬스테라', emoji: '🌿', w: 0.72, d: 0.72, h: 1.6, pal: ['#e9e0d0', '#d6623b', '#3f6b52', '#c9a27a'], build: bMonstera },
-  fireplace: { name: '벽난로', emoji: '🔥', w: 1.1, d: 0.56, h: 1.25, pal: ['#b0805f', '#8d9499', '#d9c9a8', '#5a4540'], build: bFireplace },
-  dogbed: { name: '참깨 방석', emoji: '🐶', w: 0.9, d: 0.9, h: 0.22, pal: ['#d6623b', '#3f6b52', '#e2b04a', '#9db99b', '#e9a7a0'], build: bDogbed },
-  dogbowl: { name: '참깨 밥그릇', emoji: '🦴', w: 0.44, d: 0.36, h: 0.14, pal: ['#d6623b', '#3f6b52', '#d9a441', '#9db99b'], build: bDogbowl },
-  bookshelf: { name: '책장', emoji: '📚', w: 0.95, d: 0.36, h: 1.7, pal: ['#c69b6d', '#e7dcc8', '#3f6b52', '#a67c52'], build: bBookshelf },
-  table: { name: '아일랜드 식탁', emoji: '🍽️', w: 1.4, d: 0.8, h: 1.0, pal: ['#c69b6d', '#e7dcc8', '#3f6b52', '#d6623b'], build: bTable },
-  stool: { name: '바스툴', emoji: '🪑', w: 0.42, d: 0.42, h: 0.56, pal: ['#d6623b', '#3f6b52', '#e7dcc8', '#d9a441', '#4a5d7e'], build: bStool },
-  cattower: { name: '캣타워', emoji: '🐈', w: 0.72, d: 0.72, h: 1.6, pal: ['#e9dcc4', '#d6623b', '#3f6b52', '#9db99b'], build: bCattower },
-  turn: { name: 'LP 턴테이블', emoji: '🎵', w: 0.62, d: 0.46, h: 0.36, pal: ['#c69b6d', '#e9dfcf', '#3f6b52', '#d6623b'], build: bTurn },
-  coffeeMachine: { name: '커피머신', emoji: '☕', w: 0.4, d: 0.42, h: 0.52, pal: ['#e9e0d0', '#3b3a38', '#d6623b', '#3f6b52'], build: bCoffeeMachine },
-  airfryer: { name: '에어프라이어', emoji: '🍟', w: 0.38, d: 0.4, h: 0.42, pal: ['#3b3a38', '#e9e0d0', '#d6623b', '#4a5d7e'], build: bAirfryer },
-  vanity: { name: '화장대', emoji: '💄', w: 1.02, d: 0.48, h: 1.38, pal: ['#c69b6d', '#e7dcc8', '#e9d3c8', '#3f6b52'], build: bVanity },
-  rack: { name: '행거', emoji: '🧥', w: 1.1, d: 0.46, h: 1.7, pal: ['#c69b6d', '#3b3a38', '#e9dfcf', '#d6623b'], build: bRack },
-  aircon: { name: '공기청정기', emoji: '💨', w: 0.42, d: 0.4, h: 1.0, pal: ['#f6f3ee', '#e3e8ea', '#3b3a38', '#d6623b'], build: bAircon },
-  cushion: { name: '쿠션', emoji: '🧸', w: 0.54, d: 0.54, h: 0.2, pal: ['#d6623b', '#d9a441', '#3f6b52', '#e9a7a0', '#4a5d7e'], build: bCushion },
-  campchair: { name: '캠핑 체어', emoji: '⛺', w: 0.62, d: 0.6, h: 0.86, pal: ['#3f6b52', '#d6623b', '#e2b04a', '#4a5d7e'], build: bCampChair },
-  sideTable: { name: '보조 테이블', emoji: '🧺', w: 0.46, d: 0.46, h: 0.62, pal: ['#c69b6d', '#3f6b52', '#e7dcc8', '#d6623b'], build: bSideTable },
-  shoecabinet: { name: '신발장', emoji: '👟', w: 1.1, d: 0.36, h: 0.98, pal: ['#c69b6d', '#e7dcc8', '#3f6b52', '#a67c52'], build: bShoeCabinet },
+  sofa: { name: '소파', emoji: '🛋️', w: 2.0, d: 0.95, h: 0.86, pal: ['#f2ece1', '#e3d9c8', '#b9c6b3', '#d8b892', '#5a5752'], build: bSofa },
+  bed: { name: '침대', emoji: '🛏️', w: 1.55, d: 2.05, h: 0.95, pal: ['#f6f2ea', '#e9e0d0', '#cfd8c8', '#e9d0bc', '#bfa98e'], build: bBed },
+  desk: { name: '듀얼모니터 책상', emoji: '🖥️', w: 1.85, d: 0.82, h: 1.3, pal: ['#f4efe6', '#c79c6e', '#e9dfd0', '#b98f62'], build: bDesk },
+  chair: { name: '게이밍 체어', emoji: '🎮', w: 0.6, d: 0.58, h: 1.2, pal: ['#ece5d8', '#d8c3a5', '#8fa08a', '#c4c8cb', '#3b3a38'], build: bChair },
+  tv: { name: 'TV·거실장', emoji: '📺', w: 1.7, d: 0.42, h: 1.3, pal: ['#f4efe6', '#c79c6e', '#e9dfd0', '#b98f62'], build: bTv },
+  rug: { name: '러그', emoji: '🧶', w: 2.6, d: 1.9, h: 0.06, pal: ['#efe8da', '#e8dfcf', '#dfe3d6', '#eadfce', '#dcd6ca'], build: bRug },
+  coffee: { name: '원형 테이블', emoji: '🪵', w: 0.95, d: 0.95, h: 0.62, pal: ['#f2ede4', '#d8b992', '#b98f62', '#e9dfd0', '#bcc9b4'], build: bCoffee },
+  sidetable: { name: '무드등 협탁', emoji: '🕯️', w: 0.54, d: 0.5, h: 0.72, pal: ['#f4efe6', '#c79c6e', '#e9dfcf', '#bcc9b4'], build: bSidetable },
+  lamp: { name: '장스탠드', emoji: '💡', w: 0.5, d: 0.5, h: 1.45, pal: ['#f1ead9', '#dcc9aa', '#c3cdb8', '#e8d2b6', '#e9e2d5'], build: bLamp },
+  plant: { name: '화분', emoji: '🪴', w: 0.58, d: 0.58, h: 1.34, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#a8b3a3', '#d9b08c'], build: bPlant },
+  monstera: { name: '몬스테라', emoji: '🌿', w: 0.74, d: 0.74, h: 2.0, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#a8b3a3', '#d9b08c'], build: bMonstera },
+  olive: { name: '올리브 나무', emoji: '🌳', w: 0.62, d: 0.62, h: 1.95, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#b8b3a6'], build: bOlive },
+  snake: { name: '산세베리아', emoji: '🌱', w: 0.44, d: 0.44, h: 1.02, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#a8b3a3'], build: bSnake },
+  fireplace: { name: '벽난로', emoji: '🔥', w: 1.1, d: 0.56, h: 1.25, pal: ['#e9e2d6', '#cfc7b8', '#d9cdb9', '#9a938a'], build: bFireplace },
+  dogbed: { name: '참깨 방석', emoji: '🐶', w: 0.9, d: 0.9, h: 0.22, pal: ['#e9dfd0', '#bcc9b4', '#e6d3b8', '#f0dcd2', '#c9d0c2'], build: bDogbed },
+  dogbowl: { name: '참깨 밥그릇', emoji: '🦴', w: 0.44, d: 0.36, h: 0.14, pal: ['#f1ece2', '#bcc9b4', '#d9c4a6', '#e9cfc4'], build: bDogbowl },
+  bookshelf: { name: '책장', emoji: '📚', w: 0.95, d: 0.36, h: 1.7, pal: ['#f4efe6', '#c79c6e', '#b98f62', '#e9dfd0'], build: bBookshelf },
+  table: { name: '아일랜드 식탁', emoji: '🍽️', w: 1.4, d: 0.8, h: 1.0, pal: ['#f2ede4', '#d8b992', '#b98f62', '#bcc9b4'], build: bTable },
+  stool: { name: '바스툴', emoji: '🪑', w: 0.42, d: 0.42, h: 0.56, pal: ['#e9dfcf', '#d8b992', '#bcc9b4', '#f2ede4', '#c9c0b0'], build: bStool },
+  cattower: { name: '캣타워', emoji: '🐈', w: 0.72, d: 0.72, h: 1.6, pal: ['#efe8db', '#d8b992', '#bcc9b4', '#e8d3bd'], build: bCattower },
+  turn: { name: 'LP 턴테이블', emoji: '🎵', w: 0.62, d: 0.46, h: 0.36, pal: ['#d8b992', '#f2ede4', '#b98f62', '#e9dfd0'], build: bTurn },
+  coffeeMachine: { name: '커피머신', emoji: '☕', w: 0.4, d: 0.42, h: 0.52, pal: ['#f2efe8', '#d8b992', '#3b3a38', '#c97b55'], build: bCoffeeMachine },
+  airfryer: { name: '에어프라이어', emoji: '🍟', w: 0.38, d: 0.4, h: 0.42, pal: ['#f2efe8', '#3b3a38', '#d8b992', '#c97b55'], build: bAirfryer },
+  vanity: { name: '화장대', emoji: '💄', w: 1.02, d: 0.48, h: 1.38, pal: ['#f4efe6', '#d8b992', '#e9d3c8', '#bcc9b4'], build: bVanity },
+  rack: { name: '행거', emoji: '🧥', w: 1.1, d: 0.46, h: 1.7, pal: ['#d8b992', '#f2ede4', '#c79c6e', '#b98f62'], build: bRack },
+  aircon: { name: '공기청정기', emoji: '💨', w: 0.42, d: 0.4, h: 1.0, pal: ['#f6f3ee', '#e3e8ea', '#c79c6e', '#bcc9b4'], build: bAircon },
+  cushion: { name: '쿠션', emoji: '🧸', w: 0.54, d: 0.54, h: 0.2, pal: ['#e9dfd0', '#bcc9b4', '#e8d3bd', '#d9b892', '#d6dbd0'], build: bCushion },
+  campchair: { name: '캠핑 체어', emoji: '⛺', w: 0.62, d: 0.6, h: 0.86, pal: ['#f2ede4', '#bcc9b4', '#d8c3a5', '#d8b992'], build: bCampChair },
+  sideTable: { name: '보조 테이블', emoji: '🧺', w: 0.46, d: 0.46, h: 0.62, pal: ['#d8b992', '#f2ede4', '#b98f62', '#bcc9b4'], build: bSideTable },
+  shoecabinet: { name: '신발장', emoji: '👟', w: 1.1, d: 0.36, h: 0.98, pal: ['#f4efe6', '#d8b992', '#c79c6e', '#e9dfd0'], build: bShoeCabinet },
 };
-const CATALOG_ORDER = ['sofa', 'bed', 'desk', 'chair', 'tv', 'rug', 'coffee', 'sidetable', 'lamp', 'plant', 'monstera', 'fireplace', 'dogbed', 'dogbowl', 'bookshelf', 'table', 'stool', 'cattower', 'turn', 'coffeeMachine', 'airfryer', 'vanity', 'rack', 'aircon', 'cushion', 'campchair', 'sideTable', 'shoecabinet'];
+const CATALOG_ORDER = ['sofa', 'bed', 'desk', 'chair', 'tv', 'rug', 'coffee', 'sidetable', 'lamp', 'plant', 'monstera', 'olive', 'snake', 'fireplace', 'dogbed', 'dogbowl', 'bookshelf', 'table', 'stool', 'cattower', 'turn', 'coffeeMachine', 'airfryer', 'vanity', 'rack', 'aircon', 'cushion', 'campchair', 'sideTable', 'shoecabinet'];
 
 function defaultLayout() {
+  /* 16 × 8 화이트&우드 기본 집 — 방(침실·거실·서재·놀이터) / 주방 / 현관 / 화장실 + 초록 화분 7그루 */
   const d = (type, x, z, rot, ci) => ({ type: type, x: x, z: z, rot: rot || 0, ci: ci || 0, stored: false });
   return [
-    /* 방 */
-    d('rug', 4.05, 2.75, 0, 0),
-    d('bed', 1.2, 1.38, 0, 0),
-    d('sidetable', 2.24, 0.42, 0, 0),
-    d('lamp', 2.72, 0.36, 0, 0),
-    d('sofa', 4.32, 0.78, 0, 0),
-    d('coffee', 4.25, 2.62, 0, 0),
-    d('desk', 5.92, 3.15, 1, 0),
-    d('chair', 5.02, 3.15, 3, 0),
-    d('tv', 0.36, 4.35, 3, 0),
-    d('fireplace', 6.1, 5.05, 1, 0),
-    d('plant', 6.07, 0.45, 0, 0),
-    d('monstera', 0.55, 2.98, 0, 0),
-    d('dogbed', 2.2, 5.38, 0, 0),
-    d('dogbowl', 2.95, 5.5, 0, 0),
-    d('cushion', 3.35, 3.32, 0, 0),
+    /* 방 — 침실 (왼쪽 위, 창가) */
+    d('bed', 1.55, 1.5, 0, 0),
+    d('sidetable', 2.72, 0.5, 0, 0),
+    d('lamp', 3.32, 0.5, 0, 0),
+    d('plant', 2.72, 1.3, 0, 1),
+    d('snake', 0.4, 0.92, 0, 0),
+    /* 방 — 거실 (가운데 위) */
+    d('sofa', 5.0, 0.95, 0, 0),
+    d('rug', 4.9, 3.25, 0, 0),
+    d('coffee', 4.9, 2.7, 0, 0),
+    d('cushion', 3.85, 3.9, 0, 1),
+    d('plant', 6.55, 0.5, 0, 0),
+    d('monstera', 0.64, 3.05, 0, 0),
+    d('tv', 0.34, 4.75, 3, 0),
+    /* 방 — 서재 (오른쪽 위) */
+    d('desk', 7.78, 2.7, 1, 0),
+    d('chair', 6.8, 2.7, 3, 0),
+    d('monstera', 8.3, 0.52, 0, 1),
+    /* 방 — 앞쪽 참깨 놀이터 */
+    d('bookshelf', 0.4, 6.3, 3, 0),
+    d('snake', 7.6, 5.55, 0, 1),
+    d('fireplace', 8.45, 5.6, 1, 0),
+    d('dogbed', 2.7, 6.6, 0, 0),
+    d('dogbowl', 3.55, 6.85, 0, 0),
     /* 주방 */
-    d('table', 8.05, 2.18, 0, 0),
-    d('stool', 7.62, 2.9, 0, 0),
-    d('stool', 8.46, 2.9, 0, 0),
+    d('table', 10.75, 3.15, 0, 0),
+    d('stool', 10.3, 3.95, 0, 0),
+    d('stool', 11.2, 3.95, 0, 1),
+    d('snake', 12.25, 2.55, 0, 0),
     /* 현관 */
-    d('shoecabinet', 8.72, 3.78, 0, 0),
+    d('shoecabinet', 12.24, 6.05, 1, 0),
+    d('olive', 9.25, 7.35, 0, 0),
   ];
 }
 
 /* ══════════════════════════════════════════════════════════════
    6. static architecture: floors, walls, window, fixtures
    ══════════════════════════════════════════════════════════════ */
-const HW = 2.7, WT = 0.16;
+const HW = 2.7, WT = 0.16, BATH_COL = '#d5e4d3';
 
 function tintCss(hex, a) { const c = HX(hex); return css(clamp(c[0] * TINT[0], 0, 255), clamp(c[1] * TINT[1], 0, 255), clamp(c[2] * TINT[2], 0, 255), a === undefined ? 1 : a); }
 function tintRgba(hex, a) { const c = HX(hex); return 'rgba(' + clamp(c[0] * TINT[0], 0, 255) + ',' + clamp(c[1] * TINT[1], 0, 255) + ',' + clamp(c[2] * TINT[2], 0, 255) + ',' + a + ')'; }
 
 function buildFloors() {
   const f = FLOORS[theme.floor] || FLOORS[0];
-  gp(0, 0, 9.6, 6, 0, tintCss(f.base));
+  const FX = KITCH_X1, FZ = GD; /* 욕실을 뺀 바닥: 0..12.6 × 0..8 */
+  gp(0, 0, FX, FZ, 0, tintCss(f.base));
   if (f.id === 'wood' || f.id === 'walnut') {
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 24; i++) {
       const z0 = i * 0.3333;
-      if (i % 2 === 1) gp(0, z0, 9.6, z0 + 0.3333, 0.0008, i % 4 === 1 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)');
-      gline(0, z0, 9.6, z0, 0.0012, f.line, 1);
-      for (let k = 0; k < 4; k++) { const jx = hash2(i, k) * 9.0 + 0.2; gline(jx, z0, jx, z0 + 0.3333, 0.0012, f.line, 1); }
+      if (i % 2 === 1) gp(0, z0, FX, z0 + 0.3333, 0.0008, i % 4 === 1 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)');
+      gline(0, z0, FX, z0, 0.0012, f.line, 1);
+      for (let k = 0; k < 5; k++) { const jx = hash2(i, k) * (FX - 0.6) + 0.2; gline(jx, z0, jx, z0 + 0.3333, 0.0012, f.line, 1); }
     }
   } else if (f.id === 'herring') {
     const cw = 0.8;
-    for (let c = 0; c < 12; c++) {
-      const x0 = c * cw, x1 = Math.min(9.6, x0 + cw);
-      if (x0 >= 9.6) break;
-      for (let k = -1; k < 9; k++) {
+    for (let c = 0; c < 16; c++) {
+      const x0 = c * cw, x1 = Math.min(FX, x0 + cw);
+      if (x0 >= FX) break;
+      gp(x0, 0, x1, FZ, 0.0007, c % 2 === 0 ? 'rgba(255,255,255,0.07)' : 'rgba(120,80,40,0.035)');
+      for (let k = -1; k < 11; k++) {
         if (c % 2 === 0) gline(x0, k * 0.8, x1, k * 0.8 + 0.8, 0.0012, f.line, 1.2);
         else gline(x0, k * 0.8 + 0.8, x1, k * 0.8, 0.0012, f.line, 1.2);
       }
-      gline(x0, 0, x0, 6, 0.0012, f.line, 1);
+      gline(x0, 0, x0, FZ, 0.0012, f.line, 1);
     }
   } else if (f.id === 'tile') {
-    for (let x = 0; x <= 9.601; x += 0.6) gline(x, 0, x, 6, 0.0012, f.line, 1.1);
-    for (let z = 0; z <= 6.001; z += 0.6) gline(0, z, 9.6, z, 0.0012, f.line, 1.1);
-    for (let i = 0; i < 6; i++) for (let k = 0; k < 10; k++) { if ((i + k) % 3 === 0) gp(k * 0.6, i * 1.0, k * 0.6 + 0.6, i * 1.0 + 1.0, 0.0007, 'rgba(255,255,255,0.20)'); }
+    for (let x = 0; x <= FX + 0.001; x += 0.6) gline(x, 0, x, FZ, 0.0012, f.line, 1.1);
+    for (let z = 0; z <= FZ + 0.001; z += 0.6) gline(0, z, FX, z, 0.0012, f.line, 1.1);
+    for (let i = 0; i < 8; i++) for (let k = 0; k < 14; k++) { if ((i + k) % 3 === 0) gp(k * 0.6, i * 1.0, k * 0.6 + 0.6, i * 1.0 + 1.0, 0.0007, 'rgba(255,255,255,0.20)'); }
   } else {
     const cols = ['#c96b5a', '#3f6b52', '#d9b26a', '#8a9bb0', '#b7ac98'];
-    for (let i = 0; i < 170; i++) {
-      const x = hash2(i, 1) * 9.6, z = hash2(i, 2) * 6, r = 0.014 + hash2(i, 3) * 0.034;
+    for (let i = 0; i < 330; i++) {
+      const x = hash2(i, 1) * FX, z = hash2(i, 2) * FZ, r = 0.014 + hash2(i, 3) * 0.034;
       gell(x, z, 0.0012, r, r, tintRgba(cols[i % cols.length], 0.6));
     }
   }
-  /* bathroom: pale green ceramic tiles */
-  gp(9.6, 0, 12, 6, 0, tintCss('#cfe0cf'));
-  for (let x = 9.6; x <= 12.001; x += 0.48) gline(x, 0, x, 6, 0.0012, 'rgba(255,255,255,0.5)', 1.1);
-  for (let z = 0; z <= 6.001; z += 0.48) gline(9.6, z, 12, z, 0.0012, 'rgba(255,255,255,0.5)', 1.1);
+  /* bathroom: soft pale-green ceramic tiles (12.6..16 × 0..8) */
+  gp(KITCH_X1, 0, GW, GD, 0, tintCss(BATH_COL));
+  for (let x = KITCH_X1; x <= GW + 0.001; x += 0.48) gline(x, 0, x, GD, 0.0012, 'rgba(255,255,255,0.5)', 1.1);
+  for (let z = 0; z <= GD + 0.001; z += 0.48) gline(KITCH_X1, z, GW, z, 0.0012, 'rgba(255,255,255,0.5)', 1.1);
   /* zone divider strips */
-  gline(6.5, 0, 6.5, 6, 0.0016, 'rgba(255,255,255,0.45)', 1.6);
-  gline(9.6, 0, 9.6, 6, 0.0016, 'rgba(255,255,255,0.45)', 1.6);
-  gline(6.5, 3.4, 9.6, 3.4, 0.0016, 'rgba(255,255,255,0.45)', 1.6);
+  gline(ROOM_X1, 0, ROOM_X1, GD, 0.0016, 'rgba(255,255,255,0.45)', 1.6);
+  gline(KITCH_X1, 0, KITCH_X1, GD, 0.0016, 'rgba(255,255,255,0.45)', 1.6);
+  gline(ROOM_X1, KITCH_Z1, KITCH_X1, KITCH_Z1, 0.0016, 'rgba(255,255,255,0.45)', 1.6);
 }
 
 function buildWindowLight() {
@@ -1121,46 +1226,52 @@ function buildWindowLight() {
 
 function wallColFor(x) {
   const wt = WALLS[theme.wall];
-  if (x < 6.5) return wt.col;
-  if (x < 9.6) return mixCss(wt.col, '#fbf6ec', 0.45);
-  return '#cfe0cf';
+  if (x < ROOM_X1) return wt.col;
+  if (x < KITCH_X1) return mixCss(wt.col, '#fbf6ec', 0.45);
+  return BATH_COL;
 }
 
 function buildWalls() {
   const wt = WALLS[theme.wall];
   /* wooden plinth under the whole apartment */
-  addBox(6.0, -0.26, 3.0, 12 + WT * 2, 0.26, 6 + WT * 2, '#c39a6c', { noTop: true, shade: 0.96 });
+  addBox(GW / 2, -0.26, GD / 2, GW + WT * 2, 0.26, GD + WT * 2, '#c9a47a', { noTop: true, shade: 0.96 });
   /* back wall */
   if (camDir[2] > 0.04) {
-    for (let x = 0; x < 12; x += 0.5) {
+    for (let x = 0; x < GW; x += 0.5) {
       const cx = x + 0.25;
-      addBox(cx, 0, -WT / 2, 0.5, HW, WT, wallColFor(cx), { topCol: '#fbf8f2', shade: 0.97 });
+      addBox(cx, 0, -WT / 2, 0.5, HW, WT, wallColFor(cx), { topCol: '#fbf8f2', shade: 1.16 });
     }
-    for (let x = 0; x < 6.5; x += 0.5) addBox(x + 0.25, 0, 0.022, 0.5, 0.11, 0.044, wt.trim);
-    for (let x = 6.5; x < 9.6; x += 0.5) addBox(x + 0.25, 0, 0.022, 0.5, 0.11, 0.044, '#fbf6ec');
-    /* kitchen backsplash tiles */
-    addBox(8.52, 0.94, 0.02, 2.06, 0.84, 0.04, '#f3ecdc');
-    for (let x = 7.5; x < 9.57; x += 0.34) addBox(x, 0.94, 0.043, 0.014, 0.84, 0.012, '#e0d6c0');
-    for (const yy of [1.22, 1.5]) addBox(8.52, yy, 0.043, 2.06, 0.014, 0.012, '#e0d6c0');
+    for (let x = 0; x < ROOM_X1; x += 0.5) addBox(x + 0.25, 0, 0.022, 0.5, 0.11, 0.044, wt.trim);
+    for (let x = ROOM_X1; x < KITCH_X1; x += 0.5) addBox(x + 0.25, 0, 0.022, 0.5, 0.11, 0.044, '#fbf6ec');
+    for (let x = KITCH_X1; x < GW; x += 0.5) addBox(x + 0.25, 0, 0.022, 0.5, 0.11, 0.044, '#f4faf4');
+    /* kitchen backsplash tiles (x 9.85..12.45) */
+    addBox(11.15, 0.94, 0.02, 2.6, 0.84, 0.04, '#f4eee2');
+    for (let x = 9.85; x < 12.46; x += 0.325) addBox(x, 0.94, 0.043, 0.014, 0.84, 0.012, '#e2d8c6');
+    for (const yy of [1.22, 1.5]) addBox(11.15, yy, 0.043, 2.6, 0.014, 0.012, '#e2d8c6');
     buildWindow();
     buildWallDecor();
   }
   /* left wall */
   if (camDir[0] > 0.04) {
-    for (let z = 0; z < 6; z += 0.5) addBox(-WT / 2, 0, z + 0.25, WT, HW, 0.5, wt.col, { topCol: '#fbf8f2', shade: 0.99 });
-    for (let z = 0; z < 6; z += 0.5) addBox(0.022, 0, z + 0.25, 0.044, 0.11, 0.5, wt.trim);
+    for (let z = 0; z < GD; z += 0.5) addBox(-WT / 2, 0, z + 0.25, WT, HW, 0.5, wt.col, { topCol: '#fbf8f2', shade: 1.3 });
+    for (let z = 0; z < GD; z += 0.5) addBox(0.022, 0, z + 0.25, 0.044, 0.11, 0.5, wt.trim);
   }
   /* right wall (bathroom tile) */
   if (camDir[0] < -0.04) {
-    for (let z = 0; z < 6; z += 0.5) addBox(12 + WT / 2, 0, z + 0.25, WT, HW, 0.5, '#cfe0cf', { topCol: '#f4faf4', shade: 0.98 });
-    addBox(11.985, 1.08, 3.0, 0.03, 0.05, 6.0, '#f4faf4');
-    for (let z = 0.5; z < 6; z += 0.5) addBox(11.99, 0, z, 0.02, 1.08, 0.014, '#f4faf4', { alpha: 0.55 });
+    for (let z = 0; z < GD; z += 0.5) addBox(GW + WT / 2, 0, z + 0.25, WT, HW, 0.5, BATH_COL, { topCol: '#f4faf4', shade: 1.1 });
+    addBox(GW - 0.015, 1.08, GD / 2, 0.03, 0.05, GD, '#f4faf4');
+    for (let z = 0.5; z < GD; z += 0.5) addBox(GW - 0.01, 0, z, 0.02, 1.08, 0.014, '#f4faf4', { alpha: 0.55 });
   }
   /* interior partitions (thin, two-sided) */
-  addBox(6.5, 0, 0.5, 0.14, HW, 1.0, wt.col, { topCol: '#fbf8f2' });
-  addBox(6.5, 0, 0.49, 0.152, 0.11, 0.97, wt.trim);
-  addBox(9.6, 0, 0.85, 0.14, HW, 1.7, '#cfe0cf', { topCol: '#f4faf4' });
-  addBox(9.6, 0, 0.84, 0.152, 0.11, 1.67, '#f4faf4');
+  /* A: 방 | 주방 — 뒤쪽 벽에서 1.2까지 */
+  addBox(ROOM_X1, 0, 0.6, 0.14, HW, 1.2, wt.col, { topCol: '#fbf8f2', shade: 1.15 });
+  addBox(ROOM_X1, 0, 0.59, 0.152, 0.11, 1.17, wt.trim);
+  /* B: 주방 | 화장실 — 뒤쪽 벽에서 2.0까지 */
+  addBox(KITCH_X1, 0, 1.0, 0.14, HW, 2.0, BATH_COL, { topCol: '#f4faf4', shade: 1.12 });
+  addBox(KITCH_X1, 0, 0.99, 0.152, 0.11, 1.97, '#f4faf4');
+  /* C: 현관 | 화장실 — 앞쪽 코트 걸이 벽 (z 5.0..6.8) */
+  addBox(KITCH_X1, 0, 5.9, 0.14, HW, 1.8, BATH_COL, { topCol: '#f4faf4', shade: 1.12 });
+  addBox(KITCH_X1, 0, 5.89, 0.152, 0.11, 1.77, '#f4faf4');
 }
 
 function buildWindow() {
@@ -1219,150 +1330,226 @@ function buildWindow() {
   addBox(x1 + 0.045, y0, 0.045, 0.09, y1 - y0, 0.09, fc);
   addBox((x0 + x1) / 2, y0, 0.04, 0.05, y1 - y0, 0.05, fc);
   addBox((x0 + x1) / 2, (y0 + y1) / 2 - 0.022, 0.04, x1 - x0, 0.044, 0.05, fc);
-  /* tiny cactus on the sill */
-  addCyl(0.95, y0, 0.09, 0.085, 0.05, 0.062, '#d6623b', { seg: 10 });
-  addEll(0.95, y0 + 0.135, 0.09, 0.05, 0.07, '#5c8a55', { bias: 0.03 });
-  addEll(1.01, y0 + 0.12, 0.09, 0.028, 0.04, '#6b9c5d', { bias: 0.032 });
+  /* 창가 선반 미니 화분 3개 — 화이트 세라믹 & 테라코타 */
+  addCyl(0.88, y0, 0.09, 0.085, 0.05, 0.062, '#f3f0ea', { seg: 10 });
+  addEll(0.88, y0 + 0.135, 0.09, 0.05, 0.07, '#558c5e', { bias: 0.03 });
+  addEll(0.94, y0 + 0.12, 0.09, 0.028, 0.04, '#6fa874', { bias: 0.032 });
+  addEll(0.83, y0 + 0.12, 0.09, 0.026, 0.038, '#3f6e49', { bias: 0.031 });
+  addCyl(1.5, y0, 0.09, 0.075, 0.048, 0.06, '#c97b55', { seg: 10 });
+  addEll(1.5, y0 + 0.125, 0.09, 0.06, 0.055, '#3f6e49', { bias: 0.03 });
+  addEll(1.44, y0 + 0.11, 0.09, 0.04, 0.035, '#6fa874', { bias: 0.031 });
+  addEll(1.56, y0 + 0.11, 0.09, 0.04, 0.035, '#558c5e', { bias: 0.031 });
+  addCyl(2.02, y0, 0.09, 0.09, 0.045, 0.055, '#f3f0ea', { seg: 10 });
+  addEll(2.02, y0 + 0.165, 0.09, 0.03, 0.075, '#2d5436', { bias: 0.03 });
+  addEll(1.975, y0 + 0.155, 0.09, 0.025, 0.06, '#3f6e49', { bias: 0.031 });
+  addEll(2.065, y0 + 0.145, 0.09, 0.025, 0.055, '#558c5e', { bias: 0.032 });
 }
 
 function buildWallDecor() {
   const z = 0.04;
-  /* big abstract sunset print */
-  const fx0 = 3.55, fx1 = 4.75, fy0 = 1.5, fy1 = 2.16;
-  addBox((fx0 + fx1) / 2, fy0, z, fx1 - fx0 + 0.08, fy1 - fy0 + 0.08, 0.05, '#c69b6d');
-  emitPoly([[fx0 + 0.04, fy1 - 0.04, z + 0.03], [fx1 - 0.04, fy1 - 0.04, z + 0.03], [fx1 - 0.04, fy0 + 0.04, z + 0.03], [fx0 + 0.04, fy0 + 0.04, z + 0.03]], 0, 0, 1, HX('#fbf3e4'), {});
-  addEll(4.42, 1.98, z + 0.036, 0.08, 0.08, '#d9a441', { flat: true, bias: 0.01 });
-  emitPoly([[fx0 + 0.05, fy0 + 0.04, z + 0.034], [fx1 - 0.05, fy0 + 0.04, z + 0.034], [fx1 - 0.05, fy0 + 0.26, z + 0.034], [fx0 + 0.05, fy0 + 0.26, z + 0.034]], 0, 0, 1, HX('#9db99b'), {});
-  addEll(3.86, 1.74, z + 0.036, 0.15, 0.2, '#d6623b', { flat: true, bias: 0.012 });
-  emitPoly([[fx0 + 0.05, fy0 + 0.04, z + 0.038], [fx1 - 0.05, fy0 + 0.04, z + 0.038], [fx1 - 0.05, fy0 + 0.15, z + 0.038], [fx0 + 0.05, fy0 + 0.15, z + 0.038]], 0, 0, 1, HX('#3f6b52'), {});
-  /* small botanical print */
-  addBox(5.22, 1.66, z, 0.5, 0.46, 0.05, '#e7dcc8');
-  emitPoly([[5.01, 2.08, z + 0.03], [5.43, 2.08, z + 0.03], [5.43, 1.7, z + 0.03], [5.01, 1.7, z + 0.03]], 0, 0, 1, HX('#f6efe2'), {});
-  addEll(5.22, 1.9, z + 0.036, 0.1, 0.13, '#6b9c5d', { flat: true, bias: 0.01 });
-  addEll(5.15, 1.84, z + 0.04, 0.06, 0.08, '#3f6b52', { flat: true, bias: 0.012 });
-  /* wall clock */
-  const cx = 6.06, cy = 2.2;
-  addEll(cx, cy, z + 0.008, 0.185, 0.185, '#c69b6d', { flat: true, bias: 0.004 });
-  addEll(cx, cy, z + 0.012, 0.165, 0.165, '#fbf7ee', { flat: true, bias: 0.008 });
+  /* 큰 미니멀 보태니컬 아트 (소파 위) — 오크 프레임, 크림 캔버스, 세이지·테라코타 잎 */
+  const fx0 = 4.15, fx1 = 5.85, fy0 = 1.44, fy1 = 2.2;
+  addBox((fx0 + fx1) / 2, fy0, z, fx1 - fx0 + 0.1, fy1 - fy0 + 0.1, 0.05, '#c79c6e');
+  emitPoly([[fx0 + 0.06, fy1 - 0.05, z + 0.03], [fx1 - 0.06, fy1 - 0.05, z + 0.03], [fx1 - 0.06, fy0 + 0.05, z + 0.03], [fx0 + 0.06, fy0 + 0.05, z + 0.03]], 0, 0, 1, HX('#f8f3e9'), {});
+  addEll(5.0, 1.93, z + 0.034, 0.19, 0.19, '#e6dccb', { flat: true, bias: 0.008 });
+  emitPoly([[fx0 + 0.07, fy0 + 0.05, z + 0.036], [fx1 - 0.07, fy0 + 0.05, z + 0.036], [fx1 - 0.07, fy0 + 0.2, z + 0.036], [fx0 + 0.07, fy0 + 0.2, z + 0.036]], 0, 0, 1, HX('#e9e0d0'), {});
+  addEll(4.6, 1.83, z + 0.04, 0.09, 0.2, '#3f6e49', { flat: true, bias: 0.012 });
+  addEll(4.62, 1.68, z + 0.041, 0.13, 0.1, '#558c5e', { flat: true, bias: 0.013 });
+  addEll(4.48, 1.72, z + 0.042, 0.12, 0.085, '#6fa874', { flat: true, bias: 0.014 });
+  addEll(4.74, 1.64, z + 0.043, 0.11, 0.08, '#2d5436', { flat: true, bias: 0.015 });
+  addEll(5.32, 1.84, z + 0.04, 0.12, 0.17, '#c97b55', { flat: true, bias: 0.012 });
+  addEll(5.36, 1.7, z + 0.041, 0.07, 0.09, '#e3c58c', { flat: true, bias: 0.013 });
+  /* 플로팅 월 선반 + 미니 화분 3개 (6.25..7.55) */
+  addBox(6.9, 1.3, 0.12, 1.3, 0.045, 0.2, '#c79c6e', { topCol: '#d8b992' });
+  addBox(6.4, 1.17, 0.1, 0.05, 0.13, 0.12, '#b08659');
+  addBox(7.4, 1.17, 0.1, 0.05, 0.13, 0.12, '#b08659');
+  /* 미니 화분 1: 화이트 세라믹, 잎이 풍성한 허브 */
+  addCyl(6.45, 1.345, 0.12, 0.09, 0.04, 0.055, '#f3f0ea', { seg: 10 });
+  addEll(6.45, 1.47, 0.12, 0.085, 0.075, '#3f6e49', { bias: 0.012 });
+  addEll(6.39, 1.43, 0.12, 0.05, 0.05, '#6fa874', { bias: 0.013 });
+  addEll(6.52, 1.42, 0.12, 0.05, 0.05, '#558c5e', { bias: 0.013 });
+  /* 미니 화분 2: 테라코타, 벽을 타고 내려오는 넝쿨 플랜트 */
+  addCyl(6.9, 1.345, 0.12, 0.08, 0.04, 0.055, '#c97b55', { seg: 10 });
+  addEll(6.9, 1.45, 0.12, 0.08, 0.06, '#558c5e', { bias: 0.012 });
+  addEll(6.8, 1.38, 0.14, 0.035, 0.05, '#3f6e49', { bias: 0.014 });
+  addEll(6.78, 1.24, 0.15, 0.032, 0.05, '#6fa874', { bias: 0.014 });
+  addEll(6.82, 1.1, 0.15, 0.03, 0.045, '#3f6e49', { bias: 0.014 });
+  addEll(7.0, 1.37, 0.14, 0.035, 0.05, '#2d5436', { bias: 0.014 });
+  addEll(7.03, 1.23, 0.15, 0.032, 0.05, '#558c5e', { bias: 0.014 });
+  /* 미니 화분 3: 화이트 세라믹, 동그란 선인장 */
+  addCyl(7.36, 1.345, 0.12, 0.075, 0.035, 0.05, '#f3f0ea', { seg: 10 });
+  addEll(7.36, 1.45, 0.12, 0.045, 0.06, '#3f6e49', { bias: 0.012 });
+  addEll(7.42, 1.42, 0.12, 0.025, 0.035, '#6fa874', { bias: 0.013 });
+  /* 선반 위 작은 보태니컬 프린트 한 쌍 */
+  addBox(6.62, 1.86, z, 0.44, 0.44, 0.05, '#c79c6e');
+  emitPoly([[6.43, 2.25, z + 0.03], [6.81, 2.25, z + 0.03], [6.81, 1.89, z + 0.03], [6.43, 1.89, z + 0.03]], 0, 0, 1, HX('#f8f3e9'), {});
+  addEll(6.62, 2.06, z + 0.036, 0.1, 0.13, '#558c5e', { flat: true, bias: 0.01 });
+  addEll(6.55, 2.0, z + 0.04, 0.06, 0.08, '#3f6e49', { flat: true, bias: 0.012 });
+  addBox(7.18, 1.86, z, 0.44, 0.44, 0.05, '#c79c6e');
+  emitPoly([[6.99, 2.25, z + 0.03], [7.37, 2.25, z + 0.03], [7.37, 1.89, z + 0.03], [6.99, 1.89, z + 0.03]], 0, 0, 1, HX('#f8f3e9'), {});
+  addEll(7.18, 2.05, z + 0.036, 0.11, 0.12, '#6fa874', { flat: true, bias: 0.01 });
+  addEll(7.25, 1.99, z + 0.04, 0.06, 0.08, '#2d5436', { flat: true, bias: 0.012 });
+  addEll(7.1, 1.99, z + 0.04, 0.05, 0.07, '#558c5e', { flat: true, bias: 0.012 });
+  /* wall clock (oak rim) */
+  const cx = 8.15, cy = 2.06;
+  addEll(cx, cy, z + 0.008, 0.185, 0.185, '#c79c6e', { flat: true, bias: 0.004 });
+  addEll(cx, cy, z + 0.012, 0.165, 0.165, '#fbf8f1', { flat: true, bias: 0.008 });
   emitPoly([[cx - 0.012, cy + 0.1, z + 0.018], [cx + 0.012, cy + 0.1, z + 0.018], [cx + 0.012, cy - 0.012, z + 0.018], [cx - 0.012, cy - 0.012, z + 0.018]], 0, 0, 1, HX('#3a2e26'), { bias: 0.02 });
   emitPoly([[cx - 0.01, cy + 0.014, z + 0.019], [cx + 0.09, cy - 0.03, z + 0.019], [cx + 0.085, cy - 0.05, z + 0.019], [cx - 0.01, cy - 0.008, z + 0.019]], 0, 0, 1, HX('#3a2e26'), { bias: 0.022 });
 }
 
 function buildKitchenStatic() {
-  /* double-door fridge */
-  addBox(7.03, 0, 0.42, 0.88, 1.94, 0.74, '#f9f7f2');
-  addBox(7.03, 0.66, 0.793, 0.014, 1.26, 0.012, '#d6d1c6');
-  addBox(7.03, 0.64, 0.793, 0.88, 0.02, 0.012, '#d6d1c6');
-  addBox(6.955, 1.0, 0.805, 0.036, 0.5, 0.05, '#9aa0a4');
-  addBox(7.105, 1.0, 0.805, 0.036, 0.5, 0.05, '#9aa0a4');
-  addBox(7.03, 0.5, 0.805, 0.46, 0.04, 0.05, '#9aa0a4');
-  addBox(7.23, 1.47, 0.796, 0.06, 0.06, 0.014, '#d6623b');
-  addBox(7.23, 1.34, 0.796, 0.06, 0.06, 0.014, '#3f6b52');
-  addBox(6.8, 1.32, 0.792, 0.2, 0.26, 0.01, '#f2e3b6');
-  addBox(6.8, 1.42, 0.797, 0.05, 0.05, 0.012, '#d6623b');
-  /* counter run: cabinets, top, sink, faucet, induction */
-  addBox(8.52, 0, 0.36, 2.0, 0.07, 0.54, '#2f4a3a');
-  addBox(8.52, 0.07, 0.34, 2.06, 0.79, 0.6, '#4f7d5f');
-  for (const x of [7.86, 8.52, 9.18]) { addBox(x, 0.1, 0.643, 0.014, 0.72, 0.012, '#3d644e'); addBox(x - 0.1, 0.62, 0.652, 0.1, 0.025, 0.02, '#e0cfae'); }
-  addBox(8.52, 0.86, 0.36, 2.1, 0.07, 0.68, '#f7f3ea', { topCol: '#fffdf8' });
-  addBox(9.0, 0.925, 0.36, 0.52, 0.02, 0.42, '#c3cbcd');
-  addBox(9.0, 0.94, 0.36, 0.44, 0.012, 0.34, '#8c989b');
-  addCyl(9.0, 0.93, 0.14, 0.3, 0.024, 0.024, '#9aa4a6', { seg: 10 });
-  addBox(9.0, 1.2, 0.22, 0.04, 0.04, 0.2, '#9aa4a6');
-  addCyl(9.0, 1.13, 0.3, 0.09, 0.022, 0.022, '#9aa4a6', { seg: 10 });
-  addBox(8.02, 0.932, 0.36, 0.56, 0.016, 0.42, '#2d3136');
-  addCyl(7.9, 0.948, 0.36, 0.004, 0.09, 0.09, '#474d55', { seg: 14 });
-  addCyl(8.16, 0.948, 0.36, 0.004, 0.09, 0.09, '#474d55', { seg: 14 });
-  addCyl(8.42, 0.93, 0.2, 0.2, 0.07, 0.06, '#d6623b', { seg: 12 });
-  addCyl(8.42, 1.13, 0.2, 0.035, 0.04, 0.03, '#3a2a22', { seg: 10 });
-  addBox(8.74, 0.932, 0.54, 0.34, 0.02, 0.22, '#c69b6d');
-  addCyl(7.66, 0.93, 0.16, 0.16, 0.05, 0.05, '#e9dcc4', { seg: 10 });
-  addCyl(7.79, 0.93, 0.2, 0.12, 0.045, 0.045, '#d9b98a', { seg: 10 });
-  /* upper cabinets */
-  addBox(8.52, 1.76, 0.19, 2.06, 0.025, 0.37, '#fbf6ec');
-  addBox(8.52, 1.785, 0.19, 2.06, 0.66, 0.36, '#5a8b6c');
-  for (const x of [7.86, 8.52, 9.18]) { addBox(x, 1.82, 0.373, 0.014, 0.58, 0.012, '#447257'); addBox(x - 0.09, 1.84, 0.382, 0.1, 0.025, 0.02, '#e8dcc4'); }
-  addBox(8.52, 1.745, 0.22, 1.9, 0.012, 0.07, mixH('#f3ecdc', '#ffe4ae', NIGHT), { emis: true });
-  addGlow(8.52, 1.5, 0.4, 1.2, [255, 220, 160], 0.14 * NIGHT, true);
+  /* double-door fridge — 화이트 + 오크 손잡이 */
+  addBox(9.33, 0, 0.42, 0.88, 1.94, 0.74, '#faf8f4');
+  addBox(9.33, 0.66, 0.793, 0.014, 1.26, 0.012, '#ddd8cd');
+  addBox(9.33, 0.64, 0.793, 0.88, 0.02, 0.012, '#ddd8cd');
+  addBox(9.255, 1.0, 0.805, 0.036, 0.5, 0.05, '#c79c6e');
+  addBox(9.405, 1.0, 0.805, 0.036, 0.5, 0.05, '#c79c6e');
+  addBox(9.33, 0.5, 0.805, 0.46, 0.04, 0.05, '#c79c6e');
+  addBox(9.53, 1.47, 0.796, 0.06, 0.06, 0.014, '#c97b55');
+  addBox(9.53, 1.34, 0.796, 0.06, 0.06, 0.014, '#6f8a72');
+  addBox(9.1, 1.32, 0.792, 0.2, 0.26, 0.01, '#f2e6c8');
+  addBox(9.1, 1.42, 0.797, 0.05, 0.05, 0.012, '#c97b55');
+  /* counter run: 화이트 하부장 + 오크 걸레받이 + 화이트 대리석 상판 (x 9.85..12.45) */
+  const CX = 11.15;
+  addBox(CX, 0, 0.36, 2.52, 0.07, 0.54, '#b8a184');
+  addBox(CX, 0.07, 0.34, 2.6, 0.79, 0.6, '#f3efe7');
+  for (const x of [10.5, 11.15, 11.8]) { addBox(x, 0.1, 0.643, 0.014, 0.72, 0.012, '#ddd5c6'); addBox(x - 0.1, 0.62, 0.652, 0.1, 0.025, 0.02, '#c79c6e'); }
+  addBox(CX, 0.86, 0.36, 2.64, 0.07, 0.68, '#f8f5ee', { topCol: '#fffdf8' });
+  /* sink + brushed brass faucet */
+  addBox(11.65, 0.925, 0.36, 0.56, 0.02, 0.42, '#c9d1d3');
+  addBox(11.65, 0.94, 0.36, 0.48, 0.012, 0.34, '#8c989b');
+  addCyl(11.65, 0.93, 0.14, 0.3, 0.024, 0.024, '#b39a74', { seg: 10 });
+  addBox(11.65, 1.2, 0.22, 0.04, 0.04, 0.2, '#b39a74');
+  addCyl(11.65, 1.13, 0.3, 0.09, 0.022, 0.022, '#b39a74', { seg: 10 });
+  /* induction hob */
+  addBox(10.62, 0.932, 0.36, 0.58, 0.016, 0.42, '#2d3136');
+  addCyl(10.5, 0.948, 0.36, 0.004, 0.09, 0.09, '#474d55', { seg: 14 });
+  addCyl(10.76, 0.948, 0.36, 0.004, 0.09, 0.09, '#474d55', { seg: 14 });
+  /* counter greens: terracotta herb pot, white pots, jar, cutting board */
+  addCyl(10.98, 0.93, 0.2, 0.13, 0.06, 0.07, '#c97b55', { seg: 12 });
+  addCyl(10.98, 1.06, 0.2, 0.02, 0.072, 0.074, '#d9976f', { seg: 12 });
+  addEll(10.98, 1.14, 0.2, 0.09, 0.075, '#558c5e', { bias: 0.02 });
+  addEll(10.92, 1.1, 0.2, 0.05, 0.05, '#6fa874', { bias: 0.022 });
+  addEll(11.05, 1.1, 0.2, 0.05, 0.05, '#3f6e49', { bias: 0.022 });
+  addEll(10.98, 1.21, 0.2, 0.045, 0.06, '#3f6e49', { bias: 0.026 });
+  addBox(11.2, 0.932, 0.54, 0.34, 0.02, 0.22, '#c79c6e');
+  addCyl(10.2, 0.93, 0.16, 0.13, 0.048, 0.052, '#f3f0ea', { seg: 10 });
+  addEll(10.2, 1.12, 0.16, 0.06, 0.06, '#6fa874', { bias: 0.02 });
+  addEll(10.14, 1.08, 0.16, 0.035, 0.04, '#3f6e49', { bias: 0.022 });
+  addCyl(10.31, 0.93, 0.2, 0.11, 0.042, 0.042, '#d9c9a8', { seg: 10 });
+  addCyl(12.2, 0.93, 0.3, 0.12, 0.05, 0.062, '#f3f0ea', { seg: 12 });
+  addEll(12.2, 1.14, 0.3, 0.075, 0.07, '#6fa874', { bias: 0.02 });
+  addEll(12.14, 1.1, 0.3, 0.04, 0.045, '#3f6e49', { bias: 0.022 });
+  addEll(12.27, 1.09, 0.3, 0.04, 0.045, '#558c5e', { bias: 0.022 });
+  addEll(12.2, 1.22, 0.3, 0.04, 0.05, '#3f6e49', { bias: 0.026 });
+  /* upper cabinets: matte white + oak handles */
+  addBox(CX, 1.76, 0.19, 2.6, 0.025, 0.37, '#fbf8f2');
+  addBox(CX, 1.785, 0.19, 2.6, 0.66, 0.36, '#f6f3ed');
+  for (const x of [10.5, 11.15, 11.8]) { addBox(x, 1.82, 0.373, 0.014, 0.58, 0.012, '#ddd5c6'); addBox(x - 0.09, 1.84, 0.382, 0.1, 0.025, 0.02, '#c79c6e'); }
+  addBox(CX, 1.745, 0.22, 2.44, 0.012, 0.07, mixH('#f3ecdc', '#ffe4ae', NIGHT), { emis: true });
+  addGlow(CX, 1.5, 0.4, 1.2, [255, 220, 160], 0.14 * NIGHT, true);
 }
 
 function buildEntryStatic() {
-  const dx = 7.62, dz = 5.9;
-  /* door frame + leaf */
-  addBox(dx - 0.52, 0, dz, 0.07, 2.14, 0.11, '#f4eee2');
-  addBox(dx + 0.52, 0, dz, 0.07, 2.14, 0.11, '#f4eee2');
-  addBox(dx, 2.07, dz, 1.11, 0.07, 0.12, '#f4eee2');
-  addBox(dx, 0, dz, 0.96, 2.04, 0.08, '#b98455');
-  addBox(dx, 1.16, dz + 0.045, 0.6, 0.68, 0.02, '#a57246');
-  addBox(dx, 0.3, dz + 0.045, 0.6, 0.68, 0.02, '#a57246');
-  addBox(dx + 0.36, 1.0, dz + 0.06, 0.05, 0.05, 0.07, '#e0bf7a');
-  addCyl(dx + 0.36, 0.93, dz + 0.07, 0.02, 0.03, 0.03, '#c9a45e', { seg: 8 });
+  const dx = 10.7, dz = 7.9;
+  /* door frame + oak leaf */
+  addBox(dx - 0.52, 0, dz, 0.07, 2.14, 0.11, '#faf7f1');
+  addBox(dx + 0.52, 0, dz, 0.07, 2.14, 0.11, '#faf7f1');
+  addBox(dx, 2.07, dz, 1.11, 0.07, 0.12, '#faf7f1');
+  addBox(dx, 0, dz, 0.96, 2.04, 0.08, '#c79c6e');
+  addBox(dx, 1.16, dz + 0.045, 0.6, 0.68, 0.02, '#b98c60');
+  addBox(dx, 0.3, dz + 0.045, 0.6, 0.68, 0.02, '#b98c60');
+  addBox(dx + 0.36, 1.0, dz + 0.06, 0.05, 0.05, 0.07, '#e0c48e');
+  addCyl(dx + 0.36, 0.93, dz + 0.07, 0.02, 0.03, 0.03, '#d1b078', { seg: 8 });
   addEll(dx, 1.62, dz + 0.045, 0.025, 0.025, '#4a3a2c', { flat: true, bias: 0.02 });
-  /* round doormat with rings */
-  addCyl(dx, 0.002, 5.08, 0.016, 0.5, 0.5, '#cf6b45', { seg: 22 });
-  addCyl(dx, 0.02, 5.08, 0.006, 0.35, 0.35, '#f1e3cc', { seg: 22 });
-  addCyl(dx, 0.026, 5.08, 0.006, 0.27, 0.27, '#cf6b45', { seg: 22 });
-  /* slippers */
-  addBox(8.24, 0, 5.32, 0.15, 0.03, 0.26, '#f1e8d8', { ry: 0.15 });
-  addBox(8.24, 0.03, 5.38, 0.15, 0.035, 0.07, '#d6623b', { ry: 0.15 });
-  addBox(8.45, 0, 5.3, 0.15, 0.03, 0.26, '#e9dcc4', { ry: 0.05 });
-  addBox(8.45, 0.03, 5.36, 0.15, 0.035, 0.07, '#3f6b52', { ry: 0.05 });
-  /* coat hooks on partition B (west face) */
-  addBox(9.51, 1.5, 0.5, 0.03, 0.1, 0.7, '#c69b6d');
-  for (const z of [0.3, 0.5, 0.7]) addBox(9.485, 1.5, z, 0.05, 0.05, 0.05, '#8a6a48');
+  /* woven jute round doormat with rings */
+  addCyl(dx, 0.002, 7.08, 0.016, 0.5, 0.5, '#d3bd99', { seg: 22 });
+  addCyl(dx, 0.02, 7.08, 0.006, 0.35, 0.35, '#f4ecdd', { seg: 22 });
+  addCyl(dx, 0.026, 7.08, 0.006, 0.27, 0.27, '#c6ab84', { seg: 22 });
+  /* slippers: cream + sage / terracotta */
+  addBox(11.34, 0, 7.32, 0.15, 0.03, 0.26, '#f3ece0', { ry: 0.15 });
+  addBox(11.34, 0.03, 7.38, 0.15, 0.035, 0.07, '#8fa58e', { ry: 0.15 });
+  addBox(11.56, 0, 7.3, 0.15, 0.03, 0.26, '#efe6d6', { ry: 0.05 });
+  addBox(11.56, 0.03, 7.36, 0.15, 0.035, 0.07, '#c97b55', { ry: 0.05 });
+  /* coat rail on partition C (west face) */
+  addBox(12.5, 1.62, 6.05, 0.04, 0.12, 0.86, '#c79c6e');
+  for (const z of [5.75, 6.05, 6.35]) addBox(12.47, 1.62, z, 0.06, 0.06, 0.06, '#a07850');
+  /* static airy plant at the room|entry corner: white ceramic pot, ficus */
+  addCyl(8.98, 0, 4.85, 0.32, 0.14, 0.18, '#f3f0ea', { seg: 14 });
+  addCyl(8.98, 0.32, 4.85, 0.03, 0.186, 0.19, '#ffffff', { seg: 14, topCol: '#5a4535' });
+  addCyl(8.98, 0.35, 4.85, 0.55, 0.03, 0.02, '#9a7c5e', { seg: 8 });
+  addEll(8.98, 1.02, 4.85, 0.2, 0.15, '#3f6e49', { bias: 0.02 });
+  addEll(8.86, 0.9, 4.87, 0.14, 0.11, '#558c5e', { bias: 0.015 });
+  addEll(9.1, 0.92, 4.83, 0.14, 0.11, '#2d5436', { bias: 0.015 });
+  addEll(8.98, 1.18, 4.85, 0.15, 0.12, '#6fa874', { bias: 0.03 });
+  addEll(9.01, 1.3, 4.85, 0.1, 0.1, '#3f6e49', { bias: 0.04 });
 }
 
 function buildBathStatic() {
-  /* shower booth (back-right corner) */
-  addBox(11.2, 0, 0.8, 1.5, 0.06, 1.4, '#f3f5f2');
-  addBox(11.2, 0.06, 1.5, 1.5, 1.92, 0.04, [190, 226, 234], { alpha: 0.34, noCull: true });
-  addBox(10.45, 0.06, 0.8, 0.04, 1.92, 1.4, [190, 226, 234], { alpha: 0.34, noCull: true });
-  addBox(11.2, 1.98, 1.5, 1.54, 0.05, 0.06, '#6d7c7f');
-  addBox(10.45, 1.98, 0.8, 0.06, 0.05, 1.44, '#6d7c7f');
-  addBox(10.45, 0.06, 1.5, 0.06, 1.92, 0.06, '#6d7c7f');
-  addBox(11.95, 0.06, 1.5, 0.06, 1.92, 0.06, '#6d7c7f');
-  addBox(11.3, 0.94, 1.53, 0.05, 0.34, 0.05, '#9aa4a6');
+  /* shower booth (back-right corner): 13.95..15.95 × 0.1..1.95 */
+  const sx0 = 13.95, sx1 = 15.95, sz0 = 0.1, sz1 = 1.95;
+  const scx = (sx0 + sx1) / 2, scz = (sz0 + sz1) / 2, sw = sx1 - sx0, sd = sz1 - sz0;
+  addBox(scx, 0, scz, sw, 0.06, sd, '#f3f5f2');
+  addBox(scx, 0.06, sz1, sw, 1.92, 0.04, [190, 226, 234], { alpha: 0.34, noCull: true });
+  addBox(sx0, 0.06, scz, 0.04, 1.92, sd, [190, 226, 234], { alpha: 0.34, noCull: true });
+  addBox(scx, 1.98, sz1, sw + 0.04, 0.05, 0.06, '#8d9799');
+  addBox(sx0, 1.98, scz, 0.06, 0.05, sd + 0.04, '#8d9799');
+  addBox(sx0, 0.06, sz1, 0.06, 1.92, 0.06, '#8d9799');
+  addBox(sx1, 0.06, sz1, 0.06, 1.92, 0.06, '#8d9799');
+  addBox(15.3, 0.94, sz1 + 0.03, 0.05, 0.34, 0.05, '#9aa4a6');
   /* glass sheen */
-  emitPoly([[10.6, 1.9, 1.525], [10.95, 1.9, 1.525], [10.7, 0.15, 1.525], [10.35, 0.15, 1.525]], 0, 0, 1, [255, 255, 255], { emis: true, alpha: 0.18, bias: 0.05 });
+  emitPoly([[14.3, 1.9, sz1 + 0.025], [14.65, 1.9, sz1 + 0.025], [14.4, 0.15, sz1 + 0.025], [14.05, 0.15, sz1 + 0.025]], 0, 0, 1, [255, 255, 255], { emis: true, alpha: 0.18, bias: 0.05 });
   /* shower head + pipe */
-  addBox(11.62, 1.15, 0.07, 0.05, 0.95, 0.05, '#8d9799');
-  addBox(11.62, 2.06, 0.16, 0.05, 0.05, 0.22, '#8d9799');
-  addEll(11.62, 2.06, 0.3, 0.13, 0.06, '#b9c2c4', { bias: 0.06 });
+  addBox(15.62, 1.15, 0.07, 0.05, 0.95, 0.05, '#8d9799');
+  addBox(15.62, 2.06, 0.16, 0.05, 0.05, 0.22, '#8d9799');
+  addEll(15.62, 2.06, 0.3, 0.13, 0.06, '#b9c2c4', { bias: 0.06 });
   /* shampoo bottles */
-  addCyl(10.62, 0.06, 0.25, 0.2, 0.05, 0.045, '#e9a7a0', { seg: 10 });
-  addCyl(10.75, 0.06, 0.22, 0.24, 0.045, 0.04, '#9db99b', { seg: 10 });
+  addCyl(14.2, 0.06, 0.3, 0.2, 0.05, 0.045, '#e6c3b4', { seg: 10 });
+  addCyl(14.33, 0.06, 0.27, 0.24, 0.045, 0.04, '#a9bba0', { seg: 10 });
   /* toilet */
-  addBox(11.66, 0, 2.55, 0.32, 0.78, 0.5, '#fbfaf6');
-  addBox(11.66, 0.78, 2.55, 0.36, 0.05, 0.54, '#fffdf8');
-  addBox(11.66, 0.83, 2.55, 0.1, 0.03, 0.12, '#c9ced2');
-  addCyl(11.22, 0, 2.55, 0.4, 0.22, 0.24, '#fbfaf6', { seg: 14 });
-  addCyl(11.18, 0.4, 2.55, 0.05, 0.26, 0.25, '#fffdf8', { seg: 14 });
-  /* vanity + basin + faucet */
-  addBox(11.72, 0, 4.15, 0.44, 0.78, 0.96, '#c69b6d');
-  addBox(11.72, 0.78, 4.15, 0.48, 0.05, 1.0, '#f8f5ee');
-  addCyl(11.6, 0.83, 4.15, 0.08, 0.19, 0.2, '#ffffff', { seg: 16 });
-  addCyl(11.6, 0.885, 4.15, 0.01, 0.16, 0.16, '#dbe9ee', { seg: 16 });
-  addCyl(11.9, 0.83, 4.15, 0.2, 0.02, 0.02, '#9aa4a6', { seg: 8 });
-  addBox(11.8, 1.01, 4.15, 0.18, 0.03, 0.04, '#9aa4a6');
-  addBox(11.72, 0.25, 4.15, 0.46, 0.02, 0.94, '#b5885c');
-  /* mirror on right wall */
-  addBox(11.965, 1.16, 4.15, 0.03, 0.9, 0.84, '#c69b6d');
-  addBox(11.945, 1.21, 4.15, 0.02, 0.8, 0.74, [214, 232, 238], { emis: true, flat: false });
-  emitPoly([[11.93, 1.95, 4.4], [11.93, 1.95, 4.28], [11.93, 1.3, 3.92], [11.93, 1.3, 4.04]], 0, 0, 1, [255, 255, 255], { emis: true, alpha: 0.55, bias: 0.02, noCull: true });
-  /* towel bar + towel */
-  addBox(11.93, 1.44, 5.25, 0.04, 0.04, 0.56, '#8d9799');
-  addBox(11.9, 0.86, 5.25, 0.06, 0.58, 0.34, '#e9b7a5');
-  addBox(11.9, 1.06, 5.25, 0.065, 0.06, 0.34, '#f6ede0');
-  /* bath mat */
-  addBox(10.85, 0.002, 2.3, 0.85, 0.02, 0.5, '#e9e2d2');
-  addBox(10.85, 0.022, 2.3, 0.7, 0.008, 0.36, '#cfd9c4');
+  addBox(15.62, 0, 3.3, 0.32, 0.78, 0.5, '#fbfaf6');
+  addBox(15.62, 0.78, 3.3, 0.36, 0.05, 0.54, '#fffdf8');
+  addBox(15.62, 0.83, 3.3, 0.1, 0.03, 0.12, '#c9ced2');
+  addCyl(15.2, 0, 3.3, 0.4, 0.22, 0.24, '#fbfaf6', { seg: 14 });
+  addCyl(15.16, 0.4, 3.3, 0.05, 0.26, 0.25, '#fffdf8', { seg: 14 });
+  /* vanity + basin + faucet: matte white cabinet, white marble top, brass tap */
+  addBox(15.68, 0, 5.4, 0.44, 0.78, 1.1, '#f3efe7');
+  addBox(15.68, 0.78, 5.4, 0.48, 0.05, 1.14, '#f8f5ee');
+  addBox(15.68, 0.25, 5.4, 0.46, 0.02, 1.06, '#ddd5c6');
+  addBox(15.44, 0.55, 5.62, 0.02, 0.03, 0.16, '#c79c6e');
+  addBox(15.44, 0.55, 5.18, 0.02, 0.03, 0.16, '#c79c6e');
+  addCyl(15.56, 0.83, 5.4, 0.08, 0.19, 0.2, '#ffffff', { seg: 16 });
+  addCyl(15.56, 0.885, 5.4, 0.01, 0.16, 0.16, '#dbe9ee', { seg: 16 });
+  addCyl(15.86, 0.83, 5.4, 0.2, 0.02, 0.02, '#b39a74', { seg: 8 });
+  addBox(15.76, 1.01, 5.4, 0.18, 0.03, 0.04, '#b39a74');
+  /* mirror on right wall (oak frame) */
+  addBox(15.965, 1.16, 5.4, 0.03, 0.9, 0.9, '#c79c6e');
+  addBox(15.945, 1.21, 5.4, 0.02, 0.8, 0.8, [214, 232, 238], { emis: true, flat: false });
+  emitPoly([[15.93, 1.95, 5.68], [15.93, 1.95, 5.52], [15.93, 1.3, 5.14], [15.93, 1.3, 5.3]], 0, 0, 1, [255, 255, 255], { emis: true, alpha: 0.55, bias: 0.02, noCull: true });
+  /* towel bar + sage towel */
+  addBox(15.93, 1.44, 6.75, 0.04, 0.04, 0.56, '#8d9799');
+  addBox(15.9, 0.86, 6.75, 0.06, 0.58, 0.34, '#b8c8b2');
+  addBox(15.9, 1.06, 6.75, 0.065, 0.06, 0.34, '#f6ede0');
+  /* sage bath mat */
+  addBox(14.25, 0.002, 4.6, 0.95, 0.02, 0.56, '#e9e2d2');
+  addBox(14.25, 0.022, 4.6, 0.8, 0.008, 0.4, '#c3d1bc');
+  /* static potted fern in white ceramic (left of shower) */
+  addCyl(13.2, 0, 0.5, 0.34, 0.15, 0.19, '#f3f0ea', { seg: 14 });
+  addCyl(13.2, 0.34, 0.5, 0.03, 0.196, 0.2, '#ffffff', { seg: 14, topCol: '#5a4535' });
+  addEll(13.2, 0.62, 0.5, 0.26, 0.14, '#3f6e49', { bias: 0.01 });
+  addEll(13.02, 0.72, 0.5, 0.17, 0.11, '#558c5e', { bias: 0.02 });
+  addEll(13.38, 0.7, 0.5, 0.17, 0.11, '#558c5e', { bias: 0.02 });
+  addEll(13.12, 0.86, 0.5, 0.13, 0.1, '#6fa874', { bias: 0.03 });
+  addEll(13.3, 0.88, 0.5, 0.13, 0.1, '#2d5436', { bias: 0.03 });
+  addEll(13.2, 1.0, 0.5, 0.1, 0.1, '#3f6e49', { bias: 0.04 });
 }
 
 /* ══════════════════════════════════════════════════════════════
    7. 참깨 (cream maltipoo), hearts, flames, weather particles
    ══════════════════════════════════════════════════════════════ */
-const ROAM = { x0: 1.1, x1: 5.35, z0: 2.55, z1: 5.25 };
-const dog = { x: 3.3, z: 4.2, tx: 3.8, tz: 4.2, dir: 0.4, wait: 1.0, state: 'idle', eatT: 0, jumpT: 0, phase: 0, wag: 0, gotoBowl: false };
+const ROAM = { x0: 1.0, x1: 7.6, z0: 4.5, z1: 7.5 };
+const dog = { x: 4.6, z: 6.0, tx: 5.3, tz: 5.8, dir: 0.4, wait: 1.0, state: 'idle', eatT: 0, jumpT: 0, phase: 0, wag: 0, gotoBowl: false };
 let hearts = [];
 const flames = [];
 let flameAcc = 0;
@@ -1395,7 +1582,7 @@ function pickDogTarget() {
     const x = rnd(ROAM.x0, ROAM.x1), z = rnd(ROAM.z0, ROAM.z1);
     if (!blockedAt(x, z)) return [x, z, false];
   }
-  return [3.3, 4.2, false];
+  return [4.6, 6.0, false];
 }
 function updateDog(dt) {
   dog.wag += dt * (dog.state === 'eat' ? 6 : (dog.state === 'walk' ? 11 : 4.5));
@@ -1508,8 +1695,8 @@ function buildGuidesAndSelection() {
   if (snapMode) return;
   if (dragInfo) {
     const gc = theme.snap ? 'rgba(35,66,50,0.22)' : 'rgba(35,66,50,0.12)';
-    for (let x = 0.5; x < 12; x += 0.5) gline(x, 0.05, x, 5.95, 0.02, gc, 1);
-    for (let z = 0.5; z < 6; z += 0.5) gline(0.05, z, 11.95, z, 0.02, gc, 1);
+    for (let x = 0.5; x < GW; x += 0.5) gline(x, 0.05, x, GD - 0.05, 0.02, gc, 1);
+    for (let z = 0.5; z < GD; z += 0.5) gline(0.05, z, GW - 0.05, z, 0.02, gc, 1);
   }
   const sel = state.items.find(i => i.uid === selUid);
   if (sel && !sel.stored) {
@@ -1869,7 +2056,7 @@ function validateItems(arr) {
     const rot = ((Number(it.rot) | 0) % 4 + 4) % 4;
     const ci = clamp(Number(it.ci) | 0, 0, L.pal.length - 1);
     const ex = (rot % 2 === 0 ? L.w : L.d) / 2, ez = (rot % 2 === 0 ? L.d : L.w) / 2;
-    out.push({ type: it.type, x: clamp(x, 0.1 + ex, 11.9 - ex), z: clamp(z, 0.1 + ez, 5.9 - ez), rot: rot, ci: ci, stored: !!it.stored });
+    out.push({ type: it.type, x: clamp(x, 0.1 + ex, GW - 0.1 - ex), z: clamp(z, 0.1 + ez, GD - 0.1 - ez), rot: rot, ci: ci, stored: !!it.stored });
   }
   return out.length ? out : null;
 }
@@ -2020,8 +2207,8 @@ function doRedo() {
 function selItem() { return state.items.find(i => i.uid === selUid && !i.stored) || null; }
 function clampItem(it) {
   const e = extents(it);
-  it.x = clamp(it.x, 0.12 + e[0], 11.88 - e[0]);
-  it.z = clamp(it.z, 0.12 + e[1], 5.88 - e[1]);
+  it.x = clamp(it.x, 0.12 + e[0], GW - 0.12 - e[0]);
+  it.z = clamp(it.z, 0.12 + e[1], GD - 0.12 - e[1]);
 }
 function collidesAt(it, x, z) {
   const e = extents({ type: it.type, rot: it.rot });
@@ -2036,10 +2223,10 @@ function collidesAt(it, x, z) {
 function findFreeSpot(it, cx, cz) {
   const L = LIBS[it.type];
   const ex = (it.rot % 2 === 0 ? L.w : L.d) / 2, ez = (it.rot % 2 === 0 ? L.d : L.w) / 2;
-  const cl = (x, z) => [clamp(x, 0.15 + ex, 11.85 - ex), clamp(z, 0.15 + ez, 5.85 - ez)];
+  const cl = (x, z) => [clamp(x, 0.15 + ex, GW - 0.15 - ex), clamp(z, 0.15 + ez, GD - 0.15 - ez)];
   let p = cl(cx, cz);
   if (!collidesAt(it, p[0], p[1])) { it.x = p[0]; it.z = p[1]; return; }
-  for (let r = 0.5; r <= 8; r += 0.5) {
+  for (let r = 0.5; r <= 12; r += 0.5) {
     for (let a = 0; a < 14; a++) {
       const ang = a / 14 * TAU;
       p = cl(cx + Math.cos(ang) * r, cz + Math.sin(ang) * r * 0.7);
@@ -2067,12 +2254,12 @@ function addFromCatalog(type) {
   const L = LIBS[type]; if (!L) return;
   pushUndo();
   const it = { type: type, x: 2, z: 2, rot: 0, ci: 0, stored: false, uid: state.nextUid++ };
-  findFreeSpot(it, clamp(cam.tx, 1.2, 10.8), clamp(cam.tz, 1.2, 4.8));
+  findFreeSpot(it, clamp(cam.tx, 1.2, GW - 1.2), clamp(cam.tz, 1.2, GD - 1.2));
   state.items.push(it); selUid = it.uid; saveLayout(); closeSheet(); refreshSel(); toast(L.name + '을(를) 놓았어요');
 }
 function unstoreItem(uid) {
   const it = state.items.find(i => i.uid === uid && i.stored); if (!it) return;
-  pushUndo(); it.stored = false; findFreeSpot(it, clamp(cam.tx, 1.2, 10.8), clamp(cam.tz, 1.2, 4.8));
+  pushUndo(); it.stored = false; findFreeSpot(it, clamp(cam.tx, 1.2, GW - 1.2), clamp(cam.tz, 1.2, GD - 1.2));
   selUid = it.uid; saveLayout(); refreshSel(); renderStored(); closeSheet(); toast(LIBS[it.type].name + '을(를) 꺼냈어요');
 }
 function doReset() {
@@ -2104,7 +2291,7 @@ const tour = { on: false, i: 0, t: 0, phase: 0 };
 
 function zoneView(key) {
   const z = ZONES[key];
-  if (key === 'all') { goal.yaw = 0.16; goal.pitch = 0.70; goal.tx = 6.0; goal.tz = 3.05; goal.zoom = 1; return; }
+  if (key === 'all') { goal.yaw = 0.16; goal.pitch = 0.70; goal.tx = GW / 2; goal.tz = GD / 2; goal.zoom = 1; return; }
   const yaw = 0.16, pitch = 0.66, bs = baseScale();
   const zw = z.x1 - z.x0, zd = z.z1 - z.z0;
   const ay = H * 0.455;
@@ -2216,8 +2403,8 @@ canvas.addEventListener('pointermove', (e) => {
     let nx = fp[0] + dragState.offX, nz = fp[1] + dragState.offZ;
     if (theme.snap) { nx = Math.round(nx * 4) / 4; nz = Math.round(nz * 4) / 4; }
     const ex = extents(it);
-    it.x = clamp(nx, 0.12 + ex[0], 11.88 - ex[0]);
-    it.z = clamp(nz, 0.12 + ex[1], 5.88 - ex[1]);
+    it.x = clamp(nx, 0.12 + ex[0], GW - 0.12 - ex[0]);
+    it.z = clamp(nz, 0.12 + ex[1], GD - 0.12 - ex[1]);
     dragInfo = { uid: it.uid, overlap: overlapTest(it) };
     return;
   }
