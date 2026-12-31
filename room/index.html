@@ -128,11 +128,17 @@ html[data-theme="night"] .seg button.on{background:#3b4566;color:#ffd58a}
 .sheet-tabs button.on{background:var(--forest);color:#f7f2e8}
 .sheet-body{padding:2px 16px 22px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;flex:1 1 auto}
 .sec-title{font:700 12.5px Pretendard,sans-serif;color:var(--ink-soft);margin:12px 2px 8px;letter-spacing:.01em}
+.cat-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none;min-width:0;-webkit-overflow-scrolling:touch}
+.cat-chips::-webkit-scrollbar{display:none}
+.cat-chip{flex:0 0 auto;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 13px Pretendard,sans-serif;white-space:nowrap;transition:background-color .15s,color .15s,border-color .15s}
+.cat-chip:active{background:var(--surface-2)}
+.cat-chip.on{background:var(--forest);border-color:var(--forest);color:#f7f2e8}
 .cat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.cat-btn{min-height:78px;border:1px solid var(--line);border-radius:18px;background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 2px;color:var(--ink);font:600 11.5px/1.2 Pretendard,sans-serif;transition:transform .1s,background-color .15s}
+.cat-btn{min-height:88px;border:1px solid var(--line);border-radius:18px;background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px 7px;color:var(--ink);font:600 11.5px/1.2 Pretendard,sans-serif;transition:transform .1s,background-color .15s}
 .cat-btn:active{background:var(--surface-2);transform:scale(.95)}
-.cat-btn .em{font-size:25px;line-height:1}
+.cat-btn .em{font-size:24px;line-height:1}
 .cat-btn .cname{text-align:center;word-break:keep-all}
+.cat-btn .csize{font:500 10px/1 Pretendard,sans-serif;color:var(--ink-faint);letter-spacing:-.01em}
 .row-line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 4px}
 .toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px 0 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 13px Pretendard,sans-serif}
 .toggle .sw{width:34px;height:20px;border-radius:999px;background:var(--surface-2);position:relative;transition:background-color .2s;flex:0 0 auto}
@@ -289,11 +295,17 @@ html[data-theme="night"] .seg button.on{background:#3b4566;color:#ffd58a}
   </div>
   <div class="sheet-body">
     <div id="tab-cat">
+      <div class="cat-chips" id="catChips" role="tablist" aria-label="가구 카테고리"></div>
       <div class="row-line">
-        <span class="sec-title" style="margin:0">새 가구 놓기</span>
+        <span class="sec-title" style="margin:0" id="catCount">새 가구 놓기</span>
         <button class="toggle" id="snapToggle" aria-pressed="true"><span class="sw"></span>그리드 스냅</button>
       </div>
       <div class="cat-grid" id="catGrid"></div>
+      <div class="list-row" style="margin-top:12px">
+        <span class="em">🧹</span>
+        <span class="nm">방 비우기 — 텅 빈 도화지에서 다시 시작</span>
+        <button class="mini-btn accent js-clear-room" id="btnClearRoom">방 비우기</button>
+      </div>
       <div id="storedWrap"></div>
     </div>
     <div id="tab-theme" hidden>
@@ -310,6 +322,11 @@ html[data-theme="night"] .seg button.on{background:#3b4566;color:#ffd58a}
         <span class="em">🔗</span>
         <span class="nm">현재 배치 링크 복사</span>
         <button class="mini-btn accent" id="btnShare">복사</button>
+      </div>
+      <div class="list-row">
+        <span class="em">🧹</span>
+        <span class="nm">가구 모두 치우고 빈 방으로</span>
+        <button class="mini-btn js-clear-room">방 비우기</button>
       </div>
       <p style="font-size:12px;line-height:1.5;color:var(--ink-soft);margin:6px 4px 0">링크에 배치가 그대로 담겨 있어요. 카톡으로 보내면 상대가 같은 방을 그대로 열어 볼 수 있어요.</p>
     </div>
@@ -328,6 +345,17 @@ html[data-theme="night"] .seg button.on{background:#3b4566;color:#ffd58a}
     <div class="acts">
       <button class="cancel" id="cfCancel">취소</button>
       <button class="ok" id="cfOk">초기화</button>
+    </div>
+  </div>
+</div>
+
+<div id="clearConfirm" class="modal" role="alertdialog" aria-modal="true" aria-label="방 비우기 확인">
+  <div class="card">
+    <h3>방을 전부 비울까요?</h3>
+    <p>지금 놓아 둔 가구를 모두 치워 텅 빈 도화지로 돌아가요.<br>벽·바닥 색은 그대로 남고, <b>취소</b> 버튼으로 되돌릴 수 있어요.</p>
+    <div class="acts">
+      <button class="cancel" id="clrCancel">취소</button>
+      <button class="ok" id="clrOk">방 비우기</button>
     </div>
   </div>
 </div>
@@ -401,8 +429,8 @@ function mixCss(a, b, t) { const c = mixH(a, b, t); return css(c[0], c[1], c[2])
 const canvas = $('#c');
 let ctx = canvas.getContext('2d');
 const htmlEl = document.documentElement;
-/* v2 keys: 16×8 화이트&우드 기본 집이 기존 저장 배치(12×6) 위에 바로 보이도록 저장 키를 올림. 슬롯은 호환 유지. */
-const K_LAYOUT = 'miniroom_layout_v2', K_THEME = 'miniroom_theme_v2', K_SLOTS = 'miniroom_slots_v1';
+/* v3 keys: 18×9 확장 집 + 호텔급 화이트 화장실 + 깔끔한 미니멀 기본 방이 기존 저장 배치(16×8) 위에 바로 보이도록 저장 키를 올림. 슬롯은 호환 유지. */
+const K_LAYOUT = 'miniroom_layout_v3', K_THEME = 'miniroom_theme_v3', K_SLOTS = 'miniroom_slots_v1';
 
 const WALLS = [
   { id: 'ivory', name: '아이보리', col: '#f6f3ee', trim: '#ffffff' },
@@ -447,8 +475,8 @@ let undoStack = [], redoStack = [];
 /* ══════════════════════════════════════════════════════════════
    3. camera & projection
    ══════════════════════════════════════════════════════════════ */
-/* 집 치수: 16 × 8 (예전 12 × 6) */
-const GW = 16, GD = 8, ROOM_X1 = 8.8, KITCH_X1 = 12.6, KITCH_Z1 = 4.6;
+/* 집 치수: 18 × 9 (예전 16 × 8) — 방 0~9.2 / 주방·현관 9.2~13.2 / 화장실 13.2~18.0 (폭 4.8 × 깊이 9.0) */
+const GW = 18, GD = 9, ROOM_X1 = 9.2, KITCH_X1 = 13.2, KITCH_Z1 = 5.0;
 const ZONES = {
   all: { x0: 0, x1: GW, z0: 0, z1: GD },
   room: { x0: 0, x1: ROOM_X1, z0: 0, z1: GD },
@@ -456,8 +484,8 @@ const ZONES = {
   entry: { x0: ROOM_X1, x1: KITCH_X1, z0: KITCH_Z1, z1: GD },
   bath: { x0: KITCH_X1, x1: GW, z0: 0, z1: GD },
 };
-const cam = { yaw: 0.16, pitch: 0.70, zoom: 1, tx: 8.0, tz: 4.0, ty: 0.9 };
-const goal = { yaw: 0.16, pitch: 0.70, zoom: 1, tx: 8.0, tz: 4.0 };
+const cam = { yaw: 0.16, pitch: 0.70, zoom: 1, tx: 9.0, tz: 4.5, ty: 0.9 };
+const goal = { yaw: 0.16, pitch: 0.70, zoom: 1, tx: 9.0, tz: 4.5 };
 const ZMIN = 0.72, ZMAX = 5.4;
 
 let W = 390, H = 844, DPR = 1;
@@ -469,7 +497,7 @@ let FIRE = 0;           // smoothed fire blend 0..1
 let snapMode = false;   // true while rendering export photo
 let activeZone = 'all';
 
-function baseScale() { return Math.min(W / 18.4, H / 12.8); }
+function baseScale() { return Math.min(W / 20.2, H / 12.8); }
 function setupProjection() {
   cosY = Math.cos(cam.yaw); sinY = Math.sin(cam.yaw);
   sinP = Math.sin(cam.pitch); cosP = Math.cos(cam.pitch);
@@ -627,7 +655,7 @@ function CY(o, lx, y0, lz, h, r0, r1, hex, opt) { addCyl(GX(o, lx, lz), y0, GZ(o
 function EL(o, lx, y, lz, rx, ry, hex, opt) { addEll(GX(o, lx, lz), y, GZ(o, lx, lz), rx, ry, hex, opt); }
 
 /* ══════════════════════════════════════════════════════════════
-   5. furniture & props builders (28 movable items)
+   5. furniture & props builders (61 movable items)
    ══════════════════════════════════════════════════════════════ */
 function darkCss(hex, f) { const c = HX(hex); return css(c[0] * f, c[1] * f, c[2] * f); }
 function lightCss(hex, f) { const c = HX(hex); return css(lerp(c[0], 255, f), lerp(c[1], 255, f), lerp(c[2], 255, f)); }
@@ -1087,129 +1115,716 @@ function bShoeCabinet(o) {
   EL(o, -0.24, 0.97, 0, 0.035, 0.05, '#558c5e', { bias: 0.045 });
 }
 
+
+/* ── 확장 창고용 신규 가구 31종 (화이트 & 웜우드 + 브라스 디테일) ── */
+
+function bLsofa(o) {
+  const c = o.col, dk = mixCss(c, '#6a5642', 0.26), lt = mixCss(c, '#fffaf0', 0.2);
+  for (const sx of [-1.28, -0.4, 0.06, 1.28]) for (const sz of [-0.86, -0.06]) B(o, sx, 0, sz, 0.08, 0.12, 0.08, '#b08659');
+  for (const sx of [0.42, 0.8]) B(o, sx, 0, 0.9, 0.08, 0.12, 0.08, '#b08659');
+  B(o, 0, 0.12, -0.46, 2.7, 0.3, 0.96, c);
+  B(o, 0, 0.12, -0.86, 2.74, 0.76, 0.26, dk);
+  B(o, -1.28, 0.12, -0.44, 0.2, 0.56, 1.0, dk);
+  B(o, 1.28, 0.12, -0.44, 0.2, 0.56, 1.0, dk);
+  /* chaise (right, forward) */
+  B(o, 0.86, 0.12, 0.44, 0.84, 0.3, 0.98, c);
+  B(o, -0.62, 0.42, -0.42, 1.18, 0.16, 0.78, lt);
+  B(o, 0.06, 0.42, -0.42, 0.56, 0.16, 0.78, lt);
+  B(o, 0.86, 0.42, 0.42, 0.8, 0.16, 0.94, lt);
+  B(o, -0.62, 0.5, -0.7, 1.1, 0.38, 0.16, lt);
+  B(o, 0.1, 0.5, -0.7, 0.62, 0.38, 0.16, lt);
+  /* cushions + knit throw */
+  B(o, -0.94, 0.52, -0.56, 0.34, 0.34, 0.12, '#c9b79a', { ry: 0.25 });
+  B(o, 0.36, 0.52, -0.56, 0.3, 0.3, 0.11, '#9fb294', { ry: -0.2 });
+  B(o, 1.02, 0.3, 0.58, 0.3, 0.28, 0.48, '#d8c7ab', { ry: 0.05 });
+}
+
+function bArmchair(o) {
+  const c = o.col, dk = mixCss(c, '#6a5642', 0.24), lt = mixCss(c, '#fffaf0', 0.18);
+  for (const sx of [-0.3, 0.3]) for (const sz of [-0.3, 0.3]) B(o, sx, 0, sz, 0.07, 0.16, 0.07, '#b08659');
+  B(o, 0, 0.16, 0.02, 0.78, 0.26, 0.74, c);
+  B(o, 0, 0.16, -0.33, 0.8, 0.68, 0.18, dk);
+  B(o, -0.36, 0.16, 0.02, 0.12, 0.46, 0.76, dk);
+  B(o, 0.36, 0.16, 0.02, 0.12, 0.46, 0.76, dk);
+  B(o, 0, 0.42, 0.06, 0.6, 0.14, 0.6, lt);
+  B(o, 0, 0.46, -0.2, 0.58, 0.4, 0.12, lt);
+  for (let i = 0; i < 5; i++) EL(o, -0.2 + i * 0.1, 0.56, 0.36, 0.03, 0.02, '#ffffff', { bias: 0.02, alpha: 0.5, flat: true });
+  B(o, 0.05, 0.56, -0.06, 0.3, 0.26, 0.09, '#c9b79a', { ry: 0.12 });
+}
+
+function bBeanbag(o) {
+  const c = o.col, dk = mixCss(c, '#6a5642', 0.22), lt = mixCss(c, '#ffffff', 0.22);
+  EL(o, 0, 0.2, 0, 0.42, 0.22, dk, { bias: 0, flat: true });
+  EL(o, 0, 0.33, 0.02, 0.4, 0.24, c, { bias: 0.01, flat: true });
+  EL(o, 0, 0.46, -0.04, 0.34, 0.22, c, { bias: 0.02, flat: true });
+  EL(o, 0, 0.56, -0.1, 0.24, 0.17, lt, { bias: 0.03, flat: true });
+  EL(o, -0.24, 0.32, 0.06, 0.1, 0.16, c, { bias: 0.015, flat: true });
+  EL(o, 0.24, 0.32, 0.06, 0.1, 0.16, dk, { bias: 0.015, flat: true });
+  EL(o, 0, 0.36, 0.18, 0.22, 0.15, lt, { bias: 0.025, flat: true });
+  EL(o, 0, 0.44, -0.02, 0.26, 0.13, mixCss(c, '#ffffff', 0.08), { bias: 0.035, flat: true });
+  EL(o, 0, 0.5, -0.1, 0.1, 0.06, lt, { bias: 0.04, flat: true });
+}
+
+function bRoundrug(o) {
+  const c = o.col, acc = RUG_ACC[o.ci % RUG_ACC.length];
+  CY(o, 0, 0, 0, 0.02, 1.1, 1.1, c, { seg: 28, topCol: c });
+  CY(o, 0, 0.02, 0, 0.008, 0.86, 0.86, acc, { seg: 26 });
+  CY(o, 0, 0.028, 0, 0.008, 0.6, 0.6, c, { seg: 24 });
+  for (let i = 0; i < 18; i++) { const a = i / 18 * TAU; B(o, Math.cos(a) * 1.13, 0, Math.sin(a) * 1.13, 0.07, 0.014, 0.03, acc, { ry: -a }); }
+}
+
+function bSpeaker(o) {
+  const c = o.col, body = o.ci === 2 ? '#3b3a38' : c, dk = '#34353a';
+  B(o, 0, 0, 0, 0.32, 0.04, 0.3, '#b08659');
+  B(o, 0, 0.04, 0, 0.36, 0.98, 0.34, body, { topCol: lightCss(body, 0.12) });
+  EL(o, 0, 0.26, 0.175, 0.115, 0.115, dk, { bias: 0.01, flat: true });
+  EL(o, 0, 0.26, 0.18, 0.078, 0.078, '#55565c', { bias: 0.02, flat: true });
+  EL(o, 0, 0.26, 0.185, 0.03, 0.03, '#1f2023', { bias: 0.03, flat: true });
+  EL(o, 0, 0.6, 0.175, 0.078, 0.078, dk, { bias: 0.01, flat: true });
+  EL(o, 0, 0.6, 0.18, 0.042, 0.042, '#55565c', { bias: 0.02, flat: true });
+  EL(o, 0, 0.86, 0.175, 0.042, 0.042, dk, { bias: 0.01, flat: true });
+  EL(o, 0, 0.93, 0.176, 0.015, 0.015, '#7fe6ff', { bias: 0.03, emis: true, flat: true });
+}
+
+function bArchmirror(o) {
+  const c = o.col;
+  B(o, 0, 0, 0.03, 0.62, 0.06, 0.22, c);
+  B(o, 0, 0.06, -0.02, 0.58, 1.38, 0.05, c);
+  EL(o, 0, 1.44, -0.02, 0.29, 0.29, c, { bias: 0.002, flat: true });
+  B(o, 0, 0.12, 0.012, 0.48, 1.26, 0.02, [214, 232, 238], { emis: true, noCull: true });
+  EL(o, 0, 1.44, 0.012, 0.245, 0.245, [214, 232, 238], { emis: true, flat: true, bias: 0.02 });
+  B(o, -0.14, 0.3, 0.026, 0.05, 0.9, 0.012, [255, 255, 255], { emis: true, alpha: 0.5, bias: 0.03, noCull: true });
+  EL(o, -0.12, 1.5, 0.03, 0.04, 0.12, '#ffffff', { emis: true, flat: true, alpha: 0.35, bias: 0.03 });
+}
+
+function bDining4(o) {
+  const top = o.col, leg = o.ci === 2 ? '#bd9569' : darkCss(top, 0.8);
+  B(o, 0, 0.72, 0, 1.6, 0.07, 0.9, top, { topCol: lightCss(top, 0.14) });
+  for (const sx of [-0.68, 0.68]) for (const sz of [-0.35, 0.35]) B(o, sx, 0, sz, 0.08, 0.72, 0.08, leg);
+  B(o, 0, 0.58, 0, 1.36, 0.05, 0.06, leg);
+  B(o, -0.68, 0.58, 0, 0.06, 0.05, 0.7, leg);
+  B(o, 0.68, 0.58, 0, 0.06, 0.05, 0.7, leg);
+  B(o, 0, 0.79, 0, 1.1, 0.012, 0.32, '#f3efe7');
+  CY(o, 0, 0.79, 0, 0.16, 0.07, 0.09, '#f3f0ea', { seg: 12 });
+  EL(o, 0.02, 1.02, 0, 0.09, 0.1, '#6fa874', { bias: 0.03 });
+  EL(o, -0.04, 0.98, 0.02, 0.06, 0.07, '#3f6e49', { bias: 0.028 });
+  EL(o, 0.07, 0.97, -0.02, 0.055, 0.065, '#558c5e', { bias: 0.028 });
+  for (const sx of [-0.52, 0.52]) {
+    CY(o, sx, 0.79, 0.28, 0.02, 0.13, 0.13, '#fffdf8', { seg: 16 });
+    CY(o, sx, 0.79, -0.28, 0.02, 0.13, 0.13, '#fffdf8', { seg: 16 });
+    CY(o, sx, 0.81, 0.28, 0.008, 0.085, 0.085, '#e3d3ba', { seg: 14 });
+    CY(o, sx, 0.81, -0.28, 0.008, 0.085, 0.085, '#e3d3ba', { seg: 14 });
+  }
+  CY(o, 0.3, 0.8, 0.12, 0.1, 0.04, 0.045, '#f3ece0', { seg: 10 });
+  CY(o, -0.3, 0.8, -0.14, 0.09, 0.04, 0.045, '#c9b79a', { seg: 10 });
+}
+
+function bProjector(o) {
+  const c = o.col, dk = o.ci === 1 ? '#2f3238' : '#3b3a38';
+  CY(o, 0, 0, 0, 0.03, 0.19, 0.17, '#b8946c', { seg: 16 });
+  CY(o, 0, 0.03, 0, 1.02, 0.03, 0.024, '#b39a74', { seg: 8 });
+  B(o, 0, 1.05, 0, 0.34, 0.1, 0.3, c, { topCol: lightCss(c, 0.16) });
+  B(o, 0, 1.15, 0.02, 0.24, 0.05, 0.22, dk);
+  EL(o, 0, 1.12, 0.155, 0.065, 0.045, dk, { bias: 0.02 });
+  EL(o, 0, 1.12, 0.165, 0.045, 0.03, mixH('#8fd8ff', '#fff2c8', NIGHT), { emis: true, bias: 0.03, flat: true });
+  EL(o, -0.1, 1.1, 0.152, 0.014, 0.014, '#ffb454', { emis: true, bias: 0.03, flat: true });
+}
+
+function bQbed(o) {
+  const c = o.col, wood = '#c79c6e', woodD = '#a87f55';
+  B(o, 0, 0, -1.0, 1.95, 1.02, 0.12, woodD);
+  B(o, 0, 0.78, -1.0, 1.87, 0.14, 0.16, wood);
+  for (const sx of [-0.86, 0.86]) for (const sz of [-0.92, 0.92]) B(o, sx, 0, sz, 0.1, 0.08, 0.1, woodD);
+  B(o, 0, 0.08, 0.0, 1.9, 0.2, 2.05, wood);
+  B(o, 0, 0.28, 0.0, 1.8, 0.2, 1.92, '#fbf7ef');
+  B(o, 0, 0.46, 0.42, 1.84, 0.09, 1.1, c);
+  B(o, 0, 0.47, -0.08, 1.84, 0.1, 0.14, mixCss(c, '#ffffff', 0.42));
+  for (const bx of [-0.44, 0.44]) B(o, bx, 0.48, -0.74, 0.74, 0.15, 0.36, '#fffdf8', { ry: bx < 0 ? 0.05 : -0.05 });
+  B(o, 0, 0.56, 0.72, 1.4, 0.045, 0.34, '#cdb99c');
+  B(o, 0.42, 0.56, 0.94, 0.56, 0.05, 0.2, '#d9c7ab', { ry: 0.04 });
+}
+
+function bWardrobe(o) {
+  const c = o.col, isWood = o.ci === 1 || o.ci === 3, frame = isWood ? darkCss(c, 0.82) : '#c79c6e';
+  B(o, 0, 0, 0, 1.8, 2.12, 0.6, isWood ? c : c);
+  B(o, 0, 2.08, 0, 1.84, 0.06, 0.64, frame);
+  B(o, 0, 0, 0.02, 1.8, 0.08, 0.58, frame);
+  for (let i = 0; i < 4; i++) {
+    const x = -0.675 + i * 0.45;
+    B(o, x, 0.1, 0.302, 0.42, 1.94, 0.012, mixCss(c, '#ffffff', 0.12));
+    B(o, x + (i % 2 === 0 ? 0.16 : -0.16), 1.0, 0.316, 0.025, 0.42, 0.022, '#c2a063');
+  }
+  B(o, 0, 0.08, 0.306, 0.03, 1.98, 0.016, frame);
+  B(o, 0.225, 1.24, 0.312, 0.3, 0.66, 0.012, [214, 232, 238], { emis: true, noCull: true });
+  B(o, -0.5, 2.14, 0, 0.5, 0.22, 0.4, '#d9c4a6');
+  B(o, 0.45, 2.14, 0, 0.42, 0.18, 0.36, '#b8c4ae');
+}
+
+function bLdesk(o) {
+  const top = o.col, woodD = o.ci === 0 || o.ci === 2 ? '#bd9569' : '#a87f55', dark = '#2b303a';
+  B(o, 0, 0.72, -0.5, 2.2, 0.07, 0.8, top, { topCol: lightCss(top, 0.16) });
+  B(o, -0.7, 0.72, 0.45, 0.8, 0.07, 0.9, top, { topCol: lightCss(top, 0.16) });
+  B(o, -1.06, 0, -0.52, 0.08, 0.72, 0.72, woodD);
+  B(o, 1.06, 0, -0.52, 0.08, 0.72, 0.72, woodD);
+  B(o, -0.66, 0, 0.86, 0.76, 0.72, 0.08, woodD);
+  B(o, -0.34, 0, -0.52, 0.06, 0.72, 0.6, woodD);
+  B(o, -0.86, 0.1, 0.4, 0.3, 0.55, 0.5, mixCss(top, '#000000', 0.1));
+  for (const mx of [-0.32, 0.36]) {
+    B(o, mx, 0.79, -0.62, 0.12, 0.1, 0.1, dark);
+    B(o, mx, 0.86, -0.65, 0.74, 0.44, 0.045, dark);
+    B(o, mx, 0.89, -0.622, 0.68, 0.38, 0.014, mixH('#3d4b67', '#9fe6ff', NIGHT), { emis: true, noCull: true });
+  }
+  const barCol = mixH('#6fd3a0', '#8ff2c0', NIGHT);
+  for (let i = 0; i < 5; i++) { const h = 0.05 + hash2(i, 3) * 0.2; B(o, -0.52 + i * 0.1, 0.91, -0.612, 0.06, h, 0.006, barCol, { emis: true, noCull: true }); }
+  const lnCols = [mixH('#e8d98a', '#ffe9a8', NIGHT), mixH('#8fd8e8', '#a6ecff', NIGHT), mixH('#d795c8', '#f0a8e0', NIGHT)];
+  for (let i = 0; i < 4; i++) B(o, 0.24 + (i % 2) * 0.03, 1.12 - i * 0.05, -0.612, 0.2 + hash2(i, 9) * 0.2, 0.018, 0.006, lnCols[i % 3], { emis: true, noCull: true });
+  B(o, 0.02, 0.79, -0.28, 0.62, 0.03, 0.18, '#ece6d8');
+  B(o, 0.02, 0.82, -0.28, 0.56, 0.006, 0.13, '#d9d2c2');
+  B(o, 0.48, 0.79, -0.28, 0.3, 0.008, 0.24, '#3b4a5e');
+  B(o, 0.48, 0.798, -0.28, 0.07, 0.03, 0.11, '#f0ebe0');
+  B(o, -0.7, 0.79, 0.42, 0.5, 0.03, 0.16, '#ece6d8');
+  B(o, -0.7, 0.79, 0.72, 0.34, 0.02, 0.22, '#d7d2c8');
+  B(o, -0.68, 0.81, 0.66, 0.4, 0.016, 0.05, '#2b303a');
+  CY(o, 0.86, 0.79, -0.3, 0.1, 0.05, 0.048, '#f3ece0', { seg: 10 });
+  B(o, 0.94, 0, -0.5, 0.24, 0.52, 0.44, '#363c48');
+  const rgbc = mixH('#c78bff', '#7fe6ff', (Math.sin(TIME * 1.6) + 1) / 2);
+  B(o, 0.94, 0.08, -0.278, 0.16, 0.045, 0.014, rgbc, { emis: true, noCull: true });
+  B(o, 0.94, 0.4, -0.278, 0.16, 0.045, 0.014, rgbc, { emis: true, noCull: true });
+  CY(o, -0.95, 0.79, -0.7, 0.09, 0.05, 0.06, '#f3f0ea', { seg: 10 });
+  EL(o, -0.95, 0.97, -0.7, 0.08, 0.085, '#558c5e', { bias: 0.02 });
+  EL(o, -1.0, 0.92, -0.68, 0.045, 0.05, '#3f6e49', { bias: 0.02 });
+  addGlow(GX(o, 0, -0.6), 1.06, GZ(o, 0, -0.6), 1.1, [150, 220, 255], 0.20 * NIGHT);
+}
+
+function bDrawer(o) {
+  const c = o.col, isW = o.ci === 0 || o.ci === 2, dk = isW ? '#b98f62' : darkCss(c, 0.8);
+  for (const sx of [-0.44, 0.44]) for (const sz of [-0.18, 0.18]) B(o, sx, 0, sz, 0.06, 0.06, 0.06, dk);
+  B(o, 0, 0.06, 0, 1.0, 0.8, 0.46, c, { topCol: isW ? '#c79c6e' : lightCss(c, 0.14) });
+  for (let i = 0; i < 3; i++) {
+    B(o, 0, 0.11 + i * 0.25, 0.235, 0.9, 0.21, 0.02, mixCss(c, '#ffffff', 0.1));
+    B(o, 0, 0.2 + i * 0.25, 0.25, 0.26, 0.035, 0.03, '#c2a063');
+  }
+  B(o, -0.3, 0.86, 0, 0.26, 0.035, 0.2, '#9fb294');
+  B(o, -0.3, 0.895, 0.01, 0.22, 0.03, 0.18, '#d9c4a6');
+  CY(o, 0.24, 0.86, 0, 0.16, 0.05, 0.07, '#f3f0ea', { seg: 12 });
+  EL(o, 0.24, 1.08, 0, 0.1, 0.09, '#558c5e', { bias: 0.03 });
+  EL(o, 0.2, 1.02, 0.02, 0.06, 0.06, '#3f6e49', { bias: 0.028 });
+  EL(o, 0.29, 1.01, -0.02, 0.055, 0.06, '#6fa874', { bias: 0.028 });
+  B(o, -0.02, 0.86, -0.12, 0.2, 0.24, 0.03, '#c79c6e');
+  B(o, -0.02, 0.89, -0.1, 0.15, 0.18, 0.02, '#dcebf0', { emis: true, noCull: true });
+}
+
+function bGlassTable(o) {
+  const top = o.col, frame = o.ci === 1 ? '#c79c6e' : '#b39a74';
+  CY(o, 0, 0, 0, 0.03, 0.2, 0.18, frame, { seg: 14 });
+  CY(o, 0, 0.03, 0, 0.44, 0.024, 0.024, frame, { seg: 8 });
+  CY(o, 0, 0.47, 0, 0.03, 0.25, 0.25, top, { seg: 20, topCol: lightCss(top, 0.3) });
+  CY(o, 0, 0.5, 0, 0.012, 0.21, 0.21, mixH(top, '#ffffff', 0.4), { seg: 20, emis: true });
+  B(o, -0.06, 0.52, 0.03, 0.24, 0.035, 0.17, '#e9dfd0', { ry: 0.3 });
+  CY(o, 0.1, 0.52, -0.08, 0.07, 0.04, 0.04, '#f3ece0', { seg: 10 });
+  EL(o, 0.1, 0.62, -0.08, 0.022, 0.035, '#ffd98a', { emis: true, bias: 0.03 });
+}
+
+function bCoffeebar(o) {
+  const c = o.col, isW = o.ci === 0 || o.ci === 2, wood = '#c79c6e', dk = isW ? '#e6dfd2' : darkCss(c, 0.8);
+  B(o, 0, 0, 0, 1.2, 0.86, 0.46, c);
+  B(o, 0, 0.86, 0, 1.26, 0.06, 0.52, isW ? '#c79c6e' : '#f6f3ee', { topCol: isW ? '#d8b992' : '#fffdf8' });
+  for (let i = 0; i < 2; i++) { B(o, -0.3 + i * 0.6, 0.1, 0.235, 0.56, 0.68, 0.02, mixCss(c, '#ffffff', 0.08)); B(o, -0.3 + i * 0.6, 0.7, 0.25, 0.2, 0.03, 0.025, '#c2a063'); }
+  B(o, 0, 0.92, -0.2, 1.2, 0.9, 0.06, dk);
+  B(o, -0.58, 0.92, -0.02, 0.05, 0.9, 0.36, wood);
+  B(o, 0.58, 0.92, -0.02, 0.05, 0.9, 0.36, wood);
+  B(o, 0, 1.34, -0.02, 1.16, 0.04, 0.34, wood);
+  B(o, 0, 1.74, -0.02, 1.16, 0.04, 0.34, wood);
+  B(o, -0.28, 0.92, 0, 0.42, 0.5, 0.4, '#f2efe8');
+  B(o, -0.28, 1.42, 0, 0.44, 0.05, 0.42, '#d8d2c4');
+  B(o, -0.28, 1.06, 0.19, 0.34, 0.22, 0.05, '#2a2422');
+  CY(o, -0.32, 1.0, 0.24, 0.1, 0.045, 0.04, '#f6f1e8', { seg: 10 });
+  CY(o, -0.28, 1.44, -0.1, 0.1, 0.07, 0.06, '#e9e0d0', { seg: 10 });
+  EL(o, -0.17, 1.34, 0.175, 0.022, 0.022, '#ffb454', { bias: 0.04, emis: true, flat: true });
+  B(o, 0.12, 0.92, 0, 0.16, 0.34, 0.22, '#3b3a38');
+  CY(o, 0.12, 1.26, 0, 0.18, 0.06, 0.09, '#cde0ea', { seg: 12, emis: true });
+  CY(o, 0.36, 0.92, 0.05, 0.09, 0.045, 0.05, '#f3ece0', { seg: 10 });
+  CY(o, 0.46, 0.92, 0.02, 0.09, 0.045, 0.05, '#c9b79a', { seg: 10 });
+  CY(o, 0.4, 0.92, -0.1, 0.16, 0.06, 0.065, '#e9dcc0', { seg: 12 });
+  for (let i = 0; i < 3; i++) CY(o, -0.4 + i * 0.14, 1.38, -0.02, 0.1, 0.045, 0.05, ['#f3ece0', '#c9b79a', '#9fb294'][i], { seg: 10 });
+  B(o, 0.2, 1.38, -0.04, 0.24, 0.2, 0.16, '#c79c6e');
+  CY(o, 0.42, 1.78, -0.02, 0.09, 0.05, 0.06, '#f3f0ea', { seg: 10 });
+  EL(o, 0.42, 1.95, -0.02, 0.09, 0.085, '#558c5e', { bias: 0.02 });
+  EL(o, 0.37, 1.9, 0, 0.05, 0.05, '#3f6e49', { bias: 0.02 });
+  EL(o, 0.47, 1.9, -0.04, 0.05, 0.05, '#6fa874', { bias: 0.02 });
+}
+
+function bWinecooler(o) {
+  const c = o.col;
+  B(o, 0, 0, 0, 0.46, 0.84, 0.5, c, { topCol: lightCss(c, 0.1) });
+  B(o, 0, 0.07, 0.252, 0.36, 0.66, 0.02, [64, 78, 92], { noCull: true });
+  for (let i = 0; i < 4; i++) B(o, 0, 0.14 + i * 0.16, 0.262, 0.32, 0.018, 0.02, '#c79c6e');
+  for (let i = 0; i < 4; i++) EL(o, -0.08 + (i % 2) * 0.14, 0.2 + i * 0.16, 0.266, 0.022, 0.035, '#3a2a2a', { bias: 0.02, flat: true });
+  B(o, 0.06, 0.2, 0.27, 0.025, 0.5, 0.02, '#c2a063');
+  EL(o, 0.11, 0.72, 0.265, 0.025, 0.012, '#7fe6ff', { emis: true, bias: 0.04, flat: true });
+}
+
+function bFridge2(o) {
+  const c = o.col, trim = o.ci === 2 ? '#c79c6e' : '#d8d2c4';
+  B(o, 0, 0, 0, 0.96, 1.98, 0.72, c);
+  B(o, 0, 1.02, 0.365, 0.94, 0.92, 0.02, lightCss(c, 0.08));
+  B(o, 0, 0.02, 0.365, 0.94, 0.62, 0.02, lightCss(c, 0.08));
+  B(o, 0, 0.98, 0.375, 0.94, 0.04, 0.02, trim);
+  B(o, 0, 1.48, 0.375, 0.02, 0.9, 0.02, trim);
+  B(o, 0, 0.34, 0.375, 0.02, 0.6, 0.02, trim);
+  for (const sx of [-0.07, 0.07]) B(o, sx, 1.14, 0.39, 0.03, 0.5, 0.035, '#c2a063');
+  for (const sx of [-0.07, 0.07]) B(o, sx, 0.02, 0.39, 0.03, 0.24, 0.035, '#c2a063');
+  B(o, -0.3, 1.62, 0.378, 0.2, 0.3, 0.014, '#2f3238');
+  EL(o, -0.3, 1.84, 0.39, 0.03, 0.012, '#7fe6ff', { emis: true, bias: 0.04, flat: true });
+  B(o, 0.3, 1.7, 0.38, 0.07, 0.07, 0.014, '#c97b55');
+  B(o, 0.3, 1.58, 0.38, 0.07, 0.07, 0.014, '#6f8a72');
+  B(o, 0.22, 1.28, 0.38, 0.2, 0.26, 0.01, '#f2e6c8');
+}
+
+function bMicrowave(o) {
+  const wood = o.ci === 1 ? '#c79c6e' : '#f6f3ee', leg = o.ci === 1 ? '#a87f55' : '#c79c6e';
+  B(o, -0.38, 0, 0, 0.05, 1.28, 0.42, leg);
+  B(o, 0.38, 0, 0, 0.05, 1.28, 0.42, leg);
+  B(o, 0, 0.02, 0, 0.8, 0.04, 0.44, leg);
+  B(o, 0, 0.62, 0, 0.8, 0.04, 0.44, leg);
+  B(o, 0, 1.24, 0, 0.8, 0.04, 0.44, leg);
+  B(o, 0, 0.06, 0.02, 0.62, 0.34, 0.4, '#f2efe8');
+  B(o, -0.07, 0.11, 0.222, 0.42, 0.24, 0.02, '#2f3238', { noCull: true });
+  B(o, 0.24, 0.11, 0.224, 0.12, 0.24, 0.02, '#e4ded0');
+  EL(o, 0.24, 0.29, 0.236, 0.02, 0.012, '#7fe6ff', { emis: true, bias: 0.04, flat: true });
+  CY(o, -0.2, 0.66, 0, 0.14, 0.06, 0.055, '#e9dcc0', { seg: 12 });
+  CY(o, -0.04, 0.66, 0.02, 0.18, 0.055, 0.05, '#c9b79a', { seg: 12 });
+  CY(o, 0.16, 0.66, 0, 0.1, 0.07, 0.06, '#f3f0ea', { seg: 12 });
+  CY(o, 0.16, 0.76, 0, 0.03, 0.05, 0.04, '#f3f0ea', { seg: 10 });
+  B(o, -0.18, 1.28, 0, 0.34, 0.22, 0.3, '#d9c4a6');
+  CY(o, 0.22, 1.28, 0, 0.1, 0.05, 0.065, '#f3f0ea', { seg: 10 });
+  EL(o, 0.22, 1.48, 0, 0.1, 0.1, '#558c5e', { bias: 0.02 });
+  EL(o, 0.16, 1.43, 0.02, 0.055, 0.06, '#3f6e49', { bias: 0.02 });
+  EL(o, 0.28, 1.42, -0.02, 0.055, 0.06, '#6fa874', { bias: 0.02 });
+}
+
+function bKitchenshelf(o) {
+  const c = o.col;
+  B(o, -0.48, 0, 0, 0.05, 1.5, 0.32, c);
+  B(o, 0.48, 0, 0, 0.05, 1.5, 0.32, c);
+  B(o, 0, 1.46, 0, 1.0, 0.04, 0.34, c);
+  for (const y of [0.04, 0.48, 0.96]) B(o, 0, y, 0, 0.96, 0.04, 0.32, c);
+  for (let i = 0; i < 4; i++) CY(o, -0.3, 0.08 + i * 0.035, 0, 0.03, 0.11, 0.11, i % 2 ? '#f3efe7' : '#e9e0d0', { seg: 16 });
+  CY(o, -0.05, 0.08, 0.02, 0.12, 0.1, 0.11, '#d9c4a6', { seg: 16 });
+  CY(o, 0.14, 0.08, -0.02, 0.14, 0.07, 0.06, '#c9b79a', { seg: 12 });
+  CY(o, 0.32, 0.08, 0.02, 0.1, 0.08, 0.085, '#9fb294', { seg: 14 });
+  for (let i = 0; i < 3; i++) { CY(o, -0.32 + i * 0.2, 0.52, 0, 0.18, 0.06, 0.06, ['#e9dcc0', '#c9b79a', '#f3f0ea'][i], { seg: 12 }); CY(o, -0.32 + i * 0.2, 0.7, 0, 0.02, 0.062, 0.05, '#c79c6e', { seg: 10 }); }
+  B(o, 0.3, 0.52, 0.02, 0.2, 0.24, 0.22, '#d8b992');
+  const bc = ['#c98a6a', '#6f8a72', '#d9c3a0', '#7d8a99', '#efe6d6'];
+  for (let i = 0; i < 5; i++) B(o, -0.36 + i * 0.085, 1.0, 0.02, 0.065, 0.24 + (i % 2) * 0.04, 0.22, bc[i]);
+  CY(o, 0.32, 1.0, 0, 0.08, 0.1, 0.11, '#f3efe7', { seg: 16 });
+  CY(o, -0.25, 1.5, 0, 0.1, 0.06, 0.075, '#f3f0ea', { seg: 12 });
+  EL(o, -0.25, 1.68, 0, 0.11, 0.09, '#3f6e49', { bias: 0.02 });
+  EL(o, -0.32, 1.62, 0.02, 0.06, 0.05, '#6fa874', { bias: 0.02 });
+  EL(o, -0.18, 1.61, 0, 0.06, 0.05, '#558c5e', { bias: 0.02 });
+  EL(o, -0.4, 1.5, 0.14, 0.045, 0.06, '#558c5e', { bias: 0.02 });
+  EL(o, -0.42, 1.36, 0.15, 0.04, 0.055, '#3f6e49', { bias: 0.02 });
+}
+
+function bBathtub(o) {
+  const c = o.col, inner = mixCss(c, '#cfe0e4', 0.35), brass = '#c2a063';
+  for (const sx of [-0.28, 0.28]) for (const sz of [-0.56, 0.56]) CY(o, sx, 0, sz, 0.12, 0.052, 0.04, brass, { seg: 10 });
+  /* 바닥 판 + 네 벽 (속이 비어 보이도록 hollow) */
+  B(o, 0, 0.1, 0, 0.82, 0.14, 1.44, c);
+  B(o, -0.36, 0.24, 0, 0.1, 0.34, 1.44, c);
+  B(o, 0.36, 0.24, 0, 0.1, 0.34, 1.44, c);
+  B(o, 0, 0.24, -0.67, 0.62, 0.34, 0.1, c);
+  B(o, 0, 0.24, 0.67, 0.62, 0.34, 0.1, c);
+  /* 넓은 림(테두리) + 내부 욕조면 */
+  B(o, 0, 0.56, -0.7, 0.9, 0.06, 0.1, c);
+  B(o, 0, 0.56, 0.7, 0.9, 0.06, 0.1, c);
+  B(o, -0.4, 0.56, 0, 0.1, 0.06, 1.5, c);
+  B(o, 0.4, 0.56, 0, 0.1, 0.06, 1.5, c);
+  B(o, 0, 0.42, 0, 0.64, 0.03, 1.26, '#e7f1f3', { topCol: '#d5eaf0', alpha: 0.92, emis: true });
+  /* 브라스 트림 밴드 */
+  B(o, 0, 0.2, 0, 0.86, 0.035, 1.48, brass);
+  /* freestanding brass tub filler (head end) */
+  CY(o, -0.2, 0, -0.78, 0.82, 0.026, 0.022, brass, { seg: 10 });
+  CY(o, 0.2, 0, -0.78, 0.82, 0.026, 0.022, brass, { seg: 10 });
+  B(o, 0, 0.82, -0.78, 0.46, 0.045, 0.045, brass);
+  CY(o, 0, 0.62, -0.78, 0.24, 0.032, 0.032, brass, { seg: 10 });
+  CY(o, 0.2, 0.82, -0.78, 0.09, 0.036, 0.036, brass, { seg: 10 });
+  /* 림 위에 걸친 롤 타월 */
+  CY(o, 0.3, 0.63, 0.34, 0.09, 0.055, 0.055, '#f3efe7', { seg: 12 });
+  CY(o, 0.3, 0.63, 0.44, 0.09, 0.055, 0.055, '#e3d9c8', { seg: 12 });
+}
+
+function bWasher(o) {
+  const c = o.col;
+  B(o, 0, 0, 0, 0.7, 0.92, 0.68, c, { topCol: lightCss(c, 0.06) });
+  B(o, 0, 0.94, 0, 0.7, 0.92, 0.68, c, { topCol: lightCss(c, 0.06) });
+  B(o, 0, 0.92, 0, 0.72, 0.03, 0.7, mixCss(c, '#000000', 0.2));
+  B(o, 0, 0.8, 0.343, 0.66, 0.1, 0.025, '#e9e6df');
+  B(o, 0, 1.74, 0.343, 0.66, 0.1, 0.025, '#e9e6df');
+  EL(o, 0.22, 0.85, 0.36, 0.025, 0.018, '#7fe6ff', { emis: true, bias: 0.04, flat: true });
+  EL(o, 0.22, 1.79, 0.36, 0.025, 0.018, '#7fe6ff', { emis: true, bias: 0.04, flat: true });
+  CY(o, -0.1, 0.84, 0.355, 0.04, 0.035, 0.035, '#c7ccd0', { seg: 12 });
+  CY(o, -0.1, 1.78, 0.355, 0.04, 0.035, 0.035, '#c7ccd0', { seg: 12 });
+  for (const cy of [0.42, 1.36]) {
+    EL(o, 0, cy, 0.35, 0.25, 0.25, '#d7dade', { bias: 0.01, flat: true });
+    EL(o, 0, cy, 0.36, 0.19, 0.19, '#3e4a58', { bias: 0.02, flat: true });
+    EL(o, 0, cy, 0.365, 0.13, 0.13, '#6f8fa8', { bias: 0.03, flat: true, alpha: 0.8 });
+    EL(o, -0.06, cy + 0.06, 0.37, 0.05, 0.03, '#ffffff', { bias: 0.04, flat: true, alpha: 0.6 });
+  }
+}
+
+function bLaundrybasket(o) {
+  const c = o.col, lt = mixCss(c, '#ffffff', 0.22), dk = mixCss(c, '#5a4630', 0.28);
+  CY(o, 0, 0, 0, 0.04, 0.24, 0.25, dk, { seg: 18 });
+  CY(o, 0, 0.04, 0, 0.42, 0.25, 0.29, c, { seg: 18 });
+  for (let i = 0; i < 4; i++) CY(o, 0, 0.1 + i * 0.1, 0, 0.025, 0.252 + i * 0.012, 0.252 + i * 0.012, i % 2 ? lt : dk, { seg: 18 });
+  CY(o, 0, 0.46, 0, 0.05, 0.295, 0.3, lt, { seg: 18, topCol: '#efe8db' });
+  EL(o, -0.06, 0.56, 0.02, 0.17, 0.09, '#f3efe7', { bias: 0.03 });
+  EL(o, 0.1, 0.55, -0.03, 0.12, 0.08, '#b8c8b2', { bias: 0.03 });
+  EL(o, 0.02, 0.58, 0.08, 0.1, 0.07, '#e3d9c8', { bias: 0.035 });
+}
+
+function bBathcabinet(o) {
+  const c = o.col, isWood = o.ci === 0 || o.ci === 3, top = isWood ? '#f6f3ee' : '#c79c6e', dk = isWood ? darkCss(c, 0.8) : '#b98f62';
+  for (const sx of [-0.32, 0.32]) B(o, sx, 0, 0, 0.06, 0.14, 0.06, dk);
+  B(o, 0, 0.14, 0, 0.8, 0.56, 0.4, c);
+  B(o, 0, 0.7, 0, 0.84, 0.06, 0.44, top, { topCol: lightCss(top, 0.2) });
+  for (let i = 0; i < 10; i++) B(o, -0.36 + i * 0.08, 0.2, 0.205, 0.05, 0.44, 0.014, isWood ? mixCss(c, '#ffffff', 0.12) : dk);
+  B(o, 0, 0.74, 0.222, 0.3, 0.025, 0.02, '#c2a063');
+  B(o, -0.24, 0.76, 0, 0.26, 0.05, 0.28, '#f3efe7');
+  B(o, -0.24, 0.81, 0, 0.24, 0.05, 0.26, '#b8c8b2');
+  CY(o, 0.14, 0.76, 0.02, 0.1, 0.04, 0.05, '#f3f0ea', { seg: 10 });
+  EL(o, 0.14, 0.93, 0.02, 0.09, 0.09, '#558c5e', { bias: 0.02 });
+  EL(o, 0.09, 0.88, 0.04, 0.05, 0.055, '#3f6e49', { bias: 0.02 });
+  EL(o, 0.19, 0.87, 0, 0.05, 0.055, '#6fa874', { bias: 0.02 });
+  CY(o, 0.32, 0.76, -0.02, 0.1, 0.045, 0.045, '#e9dcc0', { seg: 10 });
+}
+
+function bStrelitzia(o) {
+  const c = o.col, rim = mixCss(c, '#ffffff', 0.24), dk = mixCss(c, '#3a2a1c', 0.2);
+  const g1 = '#3f6e49', g2 = '#558c5e', g3 = '#6fa874', g4 = '#2d5436';
+  CY(o, 0, 0, 0, 0.04, 0.24, 0.25, dk, { seg: 18 });
+  CY(o, 0, 0.04, 0, 0.44, 0.22, 0.3, c, { seg: 18 });
+  CY(o, 0, 0.48, 0, 0.06, 0.306, 0.316, rim, { seg: 18, topCol: '#5a4535' });
+  CY(o, 0, 0.54, 0, 0.012, 0.27, 0.27, '#4e3b2e', { seg: 18 });
+  CY(o, 0, 0.54, 0, 0.9, 0.032, 0.02, '#4a6e48', { seg: 6 });
+  CY(o, -0.12, 0.54, 0.04, 1.1, 0.03, 0.018, '#4a6e48', { seg: 6 });
+  CY(o, 0.13, 0.54, -0.03, 0.98, 0.03, 0.018, '#4a6e48', { seg: 6 });
+  CY(o, 0.06, 0.54, 0.12, 0.78, 0.026, 0.016, '#4a6e48', { seg: 6 });
+  CY(o, -0.07, 0.54, -0.1, 0.7, 0.026, 0.016, '#4a6e48', { seg: 6 });
+  EL(o, -0.38, 1.75, 0.02, 0.17, 0.42, g2, { bias: 0.02 });
+  EL(o, 0.4, 1.72, -0.02, 0.17, 0.4, g1, { bias: 0.022 });
+  EL(o, 0.02, 1.92, 0.04, 0.18, 0.44, g4, { bias: 0.03 });
+  EL(o, -0.18, 2.05, -0.02, 0.15, 0.34, g1, { bias: 0.036 });
+  EL(o, 0.2, 2.08, 0.02, 0.15, 0.32, g3, { bias: 0.04 });
+  EL(o, -0.05, 1.5, 0.06, 0.14, 0.3, g3, { bias: 0.018 });
+  EL(o, 0.3, 1.42, 0.04, 0.13, 0.26, g3, { bias: 0.016 });
+  EL(o, -0.28, 1.38, -0.04, 0.13, 0.26, g4, { bias: 0.016 });
+  EL(o, 0.02, 1.92, 0.055, 0.012, 0.34, '#9cc79a', { bias: 0.035, alpha: 0.55, flat: true });
+  EL(o, -0.38, 1.75, 0.035, 0.012, 0.32, '#9cc79a', { bias: 0.03, alpha: 0.5, flat: true });
+  EL(o, 0.4, 1.72, -0.008, 0.012, 0.3, '#9cc79a', { bias: 0.032, alpha: 0.5, flat: true });
+}
+
+function bEucalyptus(o) {
+  const c = o.col, rim = mixCss(c, '#ffffff', 0.24), dk = mixCss(c, '#3a2a1c', 0.2);
+  const g1 = '#8fae9a', g2 = '#a8c3ae', g3 = '#6f917d', g4 = '#c3d6c4';
+  CY(o, 0, 0, 0, 0.03, 0.14, 0.15, dk, { seg: 14 });
+  CY(o, 0, 0.03, 0, 0.26, 0.13, 0.18, c, { seg: 16 });
+  CY(o, 0, 0.29, 0, 0.045, 0.186, 0.194, rim, { seg: 16, topCol: '#5a4535' });
+  CY(o, 0, 0.335, 0, 0.012, 0.165, 0.165, '#5a4535', { seg: 16 });
+  CY(o, 0, 0.35, 0, 0.62, 0.02, 0.012, '#8a7a62', { seg: 8 });
+  CY(o, -0.07, 0.35, 0.03, 0.5, 0.017, 0.011, '#8a7a62', { seg: 8 });
+  CY(o, 0.08, 0.35, -0.03, 0.52, 0.017, 0.011, '#8a7a62', { seg: 8 });
+  const pts = [[0, 0.86, 0, 0.1], [-0.16, 0.78, 0.02, 0.085], [0.16, 0.74, -0.02, 0.085], [-0.08, 0.7, 0.06, 0.08], [0.09, 0.64, 0.04, 0.075], [-0.2, 0.62, -0.04, 0.07], [0.22, 0.86, 0.02, 0.075], [-0.11, 0.98, -0.02, 0.08], [0.1, 1.0, 0.02, 0.075], [0, 1.1, 0, 0.07], [-0.18, 0.95, 0.04, 0.06], [0.19, 0.99, -0.02, 0.06]];
+  pts.forEach((p, i) => EL(o, p[0], p[1], p[2], p[3], p[3] * 0.85, [g1, g2, g3, g1, g4][i % 5], { bias: 0.01 + i * 0.006 }));
+  EL(o, 0.03, 0.9, 0.05, 0.04, 0.035, '#d7e4d4', { bias: 0.09, alpha: 0.7, flat: true });
+}
+
+function bHanging(o) {
+  const c = o.col, metal = o.ci === 2 ? '#c79c6e' : '#2f3238';
+  const g1 = '#558c5e', g4 = '#2d5436';
+  CY(o, 0, 0, 0, 0.04, 0.2, 0.2, metal, { seg: 16 });
+  CY(o, -0.2, 0.04, 0, 1.82, 0.03, 0.03, metal, { seg: 8 });
+  B(o, -0.09, 1.86, 0, 0.26, 0.04, 0.04, metal);
+  for (const s of [[-0.12, -0.12], [0.12, -0.12], [0.12, 0.12], [-0.12, 0.12]]) B(o, s[0], 1.32, s[1], 0.014, 0.56, 0.014, '#8a8478');
+  CY(o, 0, 1.06, 0, 0.24, 0.13, 0.2, c, { seg: 16 });
+  CY(o, 0, 1.3, 0, 0.03, 0.205, 0.19, c, { seg: 16, topCol: '#5a4535' });
+  EL(o, 0, 1.38, 0, 0.24, 0.15, '#3f6e49', { bias: 0.02 });
+  EL(o, -0.18, 1.32, 0.02, 0.13, 0.1, '#558c5e', { bias: 0.024 });
+  EL(o, 0.18, 1.34, 0, 0.13, 0.1, '#2d5436', { bias: 0.024 });
+  const tra = [[-0.2, 1.18, 0.06], [-0.23, 1.02, 0.08], [-0.21, 0.86, 0.06], [0.2, 1.16, 0.06], [0.24, 1.0, 0.05], [0.22, 0.84, 0.04], [0.04, 1.1, 0.16], [0.05, 0.95, 0.17]];
+  tra.forEach((p, i) => EL(o, p[0], p[1], p[2], 0.065, 0.05, [g1, '#6fa874', '#558c5e', g4][i % 4], { bias: 0.03 + i * 0.004 }));
+}
+
+function bPlanterbox(o) {
+  const c = o.col, dk = darkCss(c, 0.8), lt = lightCss(c, 0.12);
+  for (const sx of [-0.46, 0.46]) for (const sz of [-0.13, 0.13]) B(o, sx, 0, sz, 0.06, 0.16, 0.06, dk);
+  B(o, 0, 0.16, 0, 1.08, 0.4, 0.36, c, { topCol: '#5a4535' });
+  for (let i = 0; i < 5; i++) B(o, -0.44 + i * 0.22, 0.18, 0.185, 0.19, 0.36, 0.02, i % 2 ? lt : c);
+  B(o, 0, 0.56, 0, 1.1, 0.04, 0.38, lt);
+  const hc = ['#3f6e49', '#558c5e', '#6fa874', '#2d5436', '#558c5e'];
+  for (let i = 0; i < 5; i++) {
+    const x = -0.4 + i * 0.2;
+    EL(o, x, 0.72 + (i % 2) * 0.06, 0, 0.13, 0.13, hc[i], { bias: 0.02 + i * 0.005 });
+    EL(o, x + 0.05, 0.86 + (i % 2) * 0.04, 0.02, 0.08, 0.09, hc[(i + 2) % 5], { bias: 0.03 + i * 0.005 });
+  }
+  EL(o, -0.3, 0.88, 0.06, 0.035, 0.035, '#f2d68a', { bias: 0.06, flat: true });
+  EL(o, 0.1, 0.92, 0.05, 0.035, 0.035, '#f2d68a', { bias: 0.06, flat: true });
+  EL(o, 0.3, 0.86, 0.06, 0.035, 0.035, '#f2d68a', { bias: 0.06, flat: true });
+  EL(o, -0.1, 0.84, 0.06, 0.03, 0.03, '#e8a0a0', { bias: 0.06, flat: true });
+}
+
+function bPetsteps(o) {
+  const c = o.col;
+  B(o, 0, 0, 0.26, 0.6, 0.16, 0.26, c);
+  B(o, 0, 0, 0.0, 0.6, 0.32, 0.26, c);
+  B(o, 0, 0, -0.26, 0.6, 0.48, 0.26, c);
+  for (const st of [[0.26, 0.16], [0.0, 0.32], [-0.26, 0.48]]) {
+    B(o, 0, st[1] - 0.02, st[0] + 0.01, 0.56, 0.04, 0.22, mixCss(c, '#ffffff', 0.2));
+    B(o, 0, st[1] - 0.05, st[0] + 0.13, 0.58, 0.03, 0.03, '#c79c6e');
+  }
+  EL(o, 0, 0.47, -0.26, 0.05, 0.03, '#c9a087', { bias: 0.03, flat: true });
+  EL(o, -0.05, 0.51, -0.26, 0.02, 0.016, '#c9a087', { bias: 0.03, flat: true });
+  EL(o, 0.05, 0.51, -0.26, 0.02, 0.016, '#c9a087', { bias: 0.03, flat: true });
+  EL(o, 0, 0.53, -0.26, 0.02, 0.016, '#c9a087', { bias: 0.03, flat: true });
+}
+
+function bPetfeeder(o) {
+  const c = o.col;
+  B(o, 0, 0, -0.03, 0.4, 0.38, 0.34, c, { topCol: lightCss(c, 0.1) });
+  B(o, 0, 0.2, 0.15, 0.26, 0.06, 0.04, '#cfd4d8');
+  B(o, 0, 0.0, 0.17, 0.34, 0.07, 0.12, '#e9e4d8');
+  CY(o, 0, 0.07, 0.17, 0.045, 0.12, 0.13, '#d7dade', { seg: 16 });
+  CY(o, 0, 0.12, 0.17, 0.012, 0.1, 0.1, '#a1703f', { seg: 16 });
+  for (let i = 0; i < 5; i++) EL(o, -0.06 + i * 0.03, 0.135, 0.17, 0.018, 0.012, ['#7a4a22', '#8a5a2e', '#6b3f1c'][i % 3], { bias: 0.03, flat: true });
+  B(o, 0, 0.38, -0.03, 0.42, 0.03, 0.36, '#e4ded0');
+  EL(o, 0.1, 0.32, 0.142, 0.018, 0.018, '#7fe6ff', { emis: true, bias: 0.04, flat: true });
+}
+
+function bPetfence(o) {
+  const c = o.col, wood = o.ci === 3 ? '#c79c6e' : '#d9d2c4';
+  B(o, -0.42, 0, 0, 0.06, 0.54, 0.06, wood);
+  B(o, 0.42, 0, 0, 0.06, 0.54, 0.06, wood);
+  B(o, 0, 0.46, 0, 0.88, 0.05, 0.05, wood);
+  B(o, 0, 0.08, 0, 0.88, 0.05, 0.05, wood);
+  for (let i = 0; i < 8; i++) B(o, -0.35 + i * 0.1, 0.12, 0, 0.06, 0.34, 0.035, c);
+  EL(o, 0, 0.3, 0.02, 0.022, 0.022, '#e3d9c8', { bias: 0.03, flat: true });
+}
+
+function bToybox(o) {
+  const c = o.col, dk = darkCss(c, 0.8), lt = mixCss(c, '#ffffff', 0.22);
+  CY(o, 0, 0, 0, 0.04, 0.19, 0.2, dk, { seg: 16 });
+  CY(o, 0, 0.04, 0, 0.26, 0.2, 0.23, c, { seg: 16 });
+  CY(o, 0, 0.3, 0, 0.03, 0.235, 0.24, lt, { seg: 16, topCol: '#efe8db' });
+  EL(o, -0.06, 0.34, 0.04, 0.07, 0.065, '#d98a6a', { bias: 0.02 });
+  EL(o, 0.09, 0.33, -0.02, 0.06, 0.055, '#8fb0c9', { bias: 0.022 });
+  B(o, 0.0, 0.29, 0.1, 0.2, 0.045, 0.045, '#e3d3ba', { ry: 0.4 });
+  EL(o, -0.1, 0.36, -0.06, 0.05, 0.05, '#9fb294', { bias: 0.024 });
+  EL(o, 0, 0.18, 0.205, 0.03, 0.026, '#e8a0a0', { bias: 0.03, flat: true });
+}
+
+function bNosework(o) {
+  const c = o.col, acc = RUG_ACC[o.ci % RUG_ACC.length], lt = mixCss(c, '#ffffff', 0.25);
+  B(o, 0, 0, 0, 1.1, 0.03, 0.7, c);
+  B(o, 0, 0.03, 0, 0.98, 0.012, 0.58, lt);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+    B(o, -0.36 + i * 0.24, 0.042, -0.14 + j * 0.28, 0.2, 0.025, 0.22, (i + j) % 2 ? acc : c, { ry: (i % 2 ? 0.12 : -0.1) });
+  }
+  EL(o, 0.42, 0.075, 0.2, 0.03, 0.02, '#c99a5c', { bias: 0.04, flat: true });
+  EL(o, -0.44, 0.075, -0.22, 0.028, 0.02, '#c99a5c', { bias: 0.04, flat: true });
+}
+
+const CATEGORIES = [
+  { id: 'all', name: '전체' },
+  { id: 'living', name: '거실' },
+  { id: 'bed', name: '침실·서재' },
+  { id: 'kitchen', name: '주방·카페' },
+  { id: 'bath', name: '욕실·세탁' },
+  { id: 'plant', name: '식물' },
+  { id: 'dog', name: '참깨' },
+  { id: 'deco', name: '소품' },
+];
+
 const LIBS = {
-  sofa: { name: '소파', emoji: '🛋️', w: 2.0, d: 0.95, h: 0.86, pal: ['#f2ece1', '#e3d9c8', '#b9c6b3', '#d8b892', '#5a5752'], build: bSofa },
-  bed: { name: '침대', emoji: '🛏️', w: 1.55, d: 2.05, h: 0.95, pal: ['#f6f2ea', '#e9e0d0', '#cfd8c8', '#e9d0bc', '#bfa98e'], build: bBed },
-  desk: { name: '듀얼모니터 책상', emoji: '🖥️', w: 1.85, d: 0.82, h: 1.3, pal: ['#f4efe6', '#c79c6e', '#e9dfd0', '#b98f62'], build: bDesk },
-  chair: { name: '게이밍 체어', emoji: '🎮', w: 0.6, d: 0.58, h: 1.2, pal: ['#ece5d8', '#d8c3a5', '#8fa08a', '#c4c8cb', '#3b3a38'], build: bChair },
-  tv: { name: 'TV·거실장', emoji: '📺', w: 1.7, d: 0.42, h: 1.3, pal: ['#f4efe6', '#c79c6e', '#e9dfd0', '#b98f62'], build: bTv },
-  rug: { name: '러그', emoji: '🧶', w: 2.6, d: 1.9, h: 0.06, pal: ['#efe8da', '#e8dfcf', '#dfe3d6', '#eadfce', '#dcd6ca'], build: bRug },
-  coffee: { name: '원형 테이블', emoji: '🪵', w: 0.95, d: 0.95, h: 0.62, pal: ['#f2ede4', '#d8b992', '#b98f62', '#e9dfd0', '#bcc9b4'], build: bCoffee },
-  sidetable: { name: '무드등 협탁', emoji: '🕯️', w: 0.54, d: 0.5, h: 0.72, pal: ['#f4efe6', '#c79c6e', '#e9dfcf', '#bcc9b4'], build: bSidetable },
-  lamp: { name: '장스탠드', emoji: '💡', w: 0.5, d: 0.5, h: 1.45, pal: ['#f1ead9', '#dcc9aa', '#c3cdb8', '#e8d2b6', '#e9e2d5'], build: bLamp },
-  plant: { name: '화분', emoji: '🪴', w: 0.58, d: 0.58, h: 1.34, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#a8b3a3', '#d9b08c'], build: bPlant },
-  monstera: { name: '몬스테라', emoji: '🌿', w: 0.74, d: 0.74, h: 2.0, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#a8b3a3', '#d9b08c'], build: bMonstera },
-  olive: { name: '올리브 나무', emoji: '🌳', w: 0.62, d: 0.62, h: 1.95, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#b8b3a6'], build: bOlive },
-  snake: { name: '산세베리아', emoji: '🌱', w: 0.44, d: 0.44, h: 1.02, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#a8b3a3'], build: bSnake },
-  fireplace: { name: '벽난로', emoji: '🔥', w: 1.1, d: 0.56, h: 1.25, pal: ['#e9e2d6', '#cfc7b8', '#d9cdb9', '#9a938a'], build: bFireplace },
-  dogbed: { name: '참깨 방석', emoji: '🐶', w: 0.9, d: 0.9, h: 0.22, pal: ['#e9dfd0', '#bcc9b4', '#e6d3b8', '#f0dcd2', '#c9d0c2'], build: bDogbed },
-  dogbowl: { name: '참깨 밥그릇', emoji: '🦴', w: 0.44, d: 0.36, h: 0.14, pal: ['#f1ece2', '#bcc9b4', '#d9c4a6', '#e9cfc4'], build: bDogbowl },
-  bookshelf: { name: '책장', emoji: '📚', w: 0.95, d: 0.36, h: 1.7, pal: ['#f4efe6', '#c79c6e', '#b98f62', '#e9dfd0'], build: bBookshelf },
-  table: { name: '아일랜드 식탁', emoji: '🍽️', w: 1.4, d: 0.8, h: 1.0, pal: ['#f2ede4', '#d8b992', '#b98f62', '#bcc9b4'], build: bTable },
-  stool: { name: '바스툴', emoji: '🪑', w: 0.42, d: 0.42, h: 0.56, pal: ['#e9dfcf', '#d8b992', '#bcc9b4', '#f2ede4', '#c9c0b0'], build: bStool },
-  cattower: { name: '캣타워', emoji: '🐈', w: 0.72, d: 0.72, h: 1.6, pal: ['#efe8db', '#d8b992', '#bcc9b4', '#e8d3bd'], build: bCattower },
-  turn: { name: 'LP 턴테이블', emoji: '🎵', w: 0.62, d: 0.46, h: 0.36, pal: ['#d8b992', '#f2ede4', '#b98f62', '#e9dfd0'], build: bTurn },
-  coffeeMachine: { name: '커피머신', emoji: '☕', w: 0.4, d: 0.42, h: 0.52, pal: ['#f2efe8', '#d8b992', '#3b3a38', '#c97b55'], build: bCoffeeMachine },
-  airfryer: { name: '에어프라이어', emoji: '🍟', w: 0.38, d: 0.4, h: 0.42, pal: ['#f2efe8', '#3b3a38', '#d8b992', '#c97b55'], build: bAirfryer },
-  vanity: { name: '화장대', emoji: '💄', w: 1.02, d: 0.48, h: 1.38, pal: ['#f4efe6', '#d8b992', '#e9d3c8', '#bcc9b4'], build: bVanity },
-  rack: { name: '행거', emoji: '🧥', w: 1.1, d: 0.46, h: 1.7, pal: ['#d8b992', '#f2ede4', '#c79c6e', '#b98f62'], build: bRack },
-  aircon: { name: '공기청정기', emoji: '💨', w: 0.42, d: 0.4, h: 1.0, pal: ['#f6f3ee', '#e3e8ea', '#c79c6e', '#bcc9b4'], build: bAircon },
-  cushion: { name: '쿠션', emoji: '🧸', w: 0.54, d: 0.54, h: 0.2, pal: ['#e9dfd0', '#bcc9b4', '#e8d3bd', '#d9b892', '#d6dbd0'], build: bCushion },
-  campchair: { name: '캠핑 체어', emoji: '⛺', w: 0.62, d: 0.6, h: 0.86, pal: ['#f2ede4', '#bcc9b4', '#d8c3a5', '#d8b992'], build: bCampChair },
-  sideTable: { name: '보조 테이블', emoji: '🧺', w: 0.46, d: 0.46, h: 0.62, pal: ['#d8b992', '#f2ede4', '#b98f62', '#bcc9b4'], build: bSideTable },
-  shoecabinet: { name: '신발장', emoji: '👟', w: 1.1, d: 0.36, h: 0.98, pal: ['#f4efe6', '#d8b992', '#c79c6e', '#e9dfd0'], build: bShoeCabinet },
+  /* 거실 */
+  sofa: { name: '소파', emoji: '🛋️', cat: 'living', w: 2.0, d: 0.95, h: 0.86, pal: ['#f2ece1', '#e3d9c8', '#b9c6b3', '#d8b892', '#5a5752'], build: bSofa },
+  lsofa: { name: 'L자 코너 소파', emoji: '🛋️', cat: 'living', w: 2.8, d: 2.0, h: 0.86, pal: ['#f2ece1', '#e3d9c8', '#b9c6b3', '#d8b892', '#8f959c'], build: bLsofa },
+  armchair: { name: '부클레 암체어', emoji: '💺', cat: 'living', w: 0.85, d: 0.85, h: 0.86, pal: ['#f4efe6', '#e9dfd0', '#d9c7ae', '#c9d2c0', '#b98f62'], build: bArmchair },
+  beanbag: { name: '빈백', emoji: '🫘', cat: 'living', w: 0.85, d: 0.85, h: 0.76, pal: ['#efe6d8', '#d9c7ae', '#b9c6b3', '#d8b892', '#c9b7c2'], build: bBeanbag },
+  tv: { name: 'TV·거실장', emoji: '📺', cat: 'living', w: 1.7, d: 0.42, h: 1.3, pal: ['#f4efe6', '#c79c6e', '#e9dfd0', '#b98f62'], build: bTv },
+  rug: { name: '러그', emoji: '🧶', cat: 'living', w: 2.6, d: 1.9, h: 0.06, pal: ['#efe8da', '#e8dfcf', '#dfe3d6', '#eadfce', '#dcd6ca'], build: bRug },
+  roundrug: { name: '원형 러그', emoji: '⭕', cat: 'living', w: 2.2, d: 2.2, h: 0.05, pal: ['#efe8da', '#e8dfcf', '#dfe3d6', '#eadfce', '#dcd6ca'], build: bRoundrug },
+  coffee: { name: '원형 테이블', emoji: '🪵', cat: 'living', w: 0.95, d: 0.95, h: 0.62, pal: ['#f2ede4', '#d8b992', '#b98f62', '#e9dfd0', '#bcc9b4'], build: bCoffee },
+  fireplace: { name: '벽난로', emoji: '🔥', cat: 'living', w: 1.1, d: 0.56, h: 1.25, pal: ['#e9e2d6', '#cfc7b8', '#d9cdb9', '#9a938a'], build: bFireplace },
+  turn: { name: 'LP 턴테이블', emoji: '🎵', cat: 'living', w: 0.62, d: 0.46, h: 0.36, pal: ['#d8b992', '#f2ede4', '#b98f62', '#e9dfd0'], build: bTurn },
+  sideTable: { name: '보조 테이블', emoji: '🧺', cat: 'living', w: 0.46, d: 0.46, h: 0.62, pal: ['#d8b992', '#f2ede4', '#b98f62', '#bcc9b4'], build: bSideTable },
+  speaker: { name: '플로어 스피커', emoji: '🔊', cat: 'living', w: 0.4, d: 0.38, h: 1.05, pal: ['#f4efe6', '#c79c6e', '#3b3a38', '#b98f62'], build: bSpeaker },
+  archmirror: { name: '아치 전신거울', emoji: '🪞', cat: 'living', w: 0.66, d: 0.3, h: 1.76, pal: ['#c79c6e', '#f4efe6', '#b98f62', '#3b3a38'], build: bArchmirror },
+  dining4: { name: '4인 원목 식탁', emoji: '🍴', cat: 'living', w: 1.6, d: 0.9, h: 0.8, pal: ['#e2c9a4', '#d8b992', '#f2ede4', '#c79c6e', '#b98f62'], build: bDining4 },
+  projector: { name: '빔프로젝터', emoji: '📽️', cat: 'living', w: 0.42, d: 0.42, h: 1.25, pal: ['#f4efe6', '#3b3a38', '#c79c6e', '#d8b992'], build: bProjector },
+  aircon: { name: '공기청정기', emoji: '💨', cat: 'living', w: 0.42, d: 0.4, h: 1.0, pal: ['#f6f3ee', '#e3e8ea', '#c79c6e', '#bcc9b4'], build: bAircon },
+
+  /* 침실·서재 */
+  bed: { name: '침대', emoji: '🛏️', cat: 'bed', w: 1.55, d: 2.05, h: 0.95, pal: ['#f6f2ea', '#e9e0d0', '#cfd8c8', '#e9d0bc', '#bfa98e'], build: bBed },
+  qbed: { name: '퀸사이즈 침대', emoji: '🛌', cat: 'bed', w: 1.9, d: 2.15, h: 1.0, pal: ['#f6f2ea', '#e9e0d0', '#cfd8c8', '#e9d0bc', '#bfa98e'], build: bQbed },
+  sidetable: { name: '무드등 협탁', emoji: '🕯️', cat: 'bed', w: 0.54, d: 0.5, h: 0.72, pal: ['#f4efe6', '#c79c6e', '#e9dfcf', '#bcc9b4'], build: bSidetable },
+  glasstable: { name: '유리 협탁', emoji: '🪟', cat: 'bed', w: 0.5, d: 0.5, h: 0.64, pal: ['#dfe8ea', '#c79c6e', '#f2ede4', '#3b3a38'], build: bGlassTable },
+  wardrobe: { name: '화이트&오크 붙박이장', emoji: '🗄️', cat: 'bed', w: 1.84, d: 0.64, h: 2.38, pal: ['#f6f3ee', '#c79c6e', '#e9dfd0', '#d8b992'], build: bWardrobe },
+  drawer: { name: '3단 우드 서랍장', emoji: '🗃️', cat: 'bed', w: 1.0, d: 0.52, h: 1.16, pal: ['#f4efe6', '#c79c6e', '#e9dfd0', '#b98f62'], build: bDrawer },
+  desk: { name: '듀얼모니터 책상', emoji: '🖥️', cat: 'bed', w: 1.85, d: 0.82, h: 1.3, pal: ['#f4efe6', '#c79c6e', '#e9dfd0', '#b98f62'], build: bDesk },
+  ldesk: { name: 'L자 워크스테이션', emoji: '💻', cat: 'bed', w: 2.2, d: 1.8, h: 1.3, pal: ['#f4efe6', '#c79c6e', '#e9dfd0', '#b98f62'], build: bLdesk },
+  chair: { name: '게이밍 체어', emoji: '🎮', cat: 'bed', w: 0.6, d: 0.58, h: 1.2, pal: ['#ece5d8', '#d8c3a5', '#8fa08a', '#c4c8cb', '#3b3a38'], build: bChair },
+  bookshelf: { name: '책장', emoji: '📚', cat: 'bed', w: 0.95, d: 0.36, h: 1.7, pal: ['#f4efe6', '#c79c6e', '#b98f62', '#e9dfd0'], build: bBookshelf },
+  vanity: { name: '화장대', emoji: '💄', cat: 'bed', w: 1.02, d: 0.48, h: 1.38, pal: ['#f4efe6', '#d8b992', '#e9d3c8', '#bcc9b4'], build: bVanity },
+  rack: { name: '행거', emoji: '🧥', cat: 'bed', w: 1.1, d: 0.46, h: 1.7, pal: ['#d8b992', '#f2ede4', '#c79c6e', '#b98f62'], build: bRack },
+
+  /* 주방·카페 */
+  table: { name: '아일랜드 식탁', emoji: '🍽️', cat: 'kitchen', w: 1.4, d: 0.8, h: 1.0, pal: ['#f2ede4', '#d8b992', '#b98f62', '#bcc9b4'], build: bTable },
+  stool: { name: '바스툴', emoji: '🪑', cat: 'kitchen', w: 0.42, d: 0.42, h: 0.56, pal: ['#e9dfcf', '#d8b992', '#bcc9b4', '#f2ede4', '#c9c0b0'], build: bStool },
+  coffeeMachine: { name: '커피머신', emoji: '☕', cat: 'kitchen', w: 0.4, d: 0.42, h: 0.52, pal: ['#f2efe8', '#d8b992', '#3b3a38', '#c97b55'], build: bCoffeeMachine },
+  airfryer: { name: '에어프라이어', emoji: '🍟', cat: 'kitchen', w: 0.38, d: 0.4, h: 0.42, pal: ['#f2efe8', '#3b3a38', '#d8b992', '#c97b55'], build: bAirfryer },
+  coffeebar: { name: '홈카페 바', emoji: '🫖', cat: 'kitchen', w: 1.26, d: 0.54, h: 2.06, pal: ['#f6f3ee', '#c79c6e', '#e9dfd0', '#b8a184'], build: bCoffeebar },
+  winecooler: { name: '미니 와인셀러', emoji: '🍷', cat: 'kitchen', w: 0.46, d: 0.56, h: 0.86, pal: ['#2f3238', '#f6f3ee', '#c79c6e', '#3b3a38'], build: bWinecooler },
+  fridge2: { name: '4도어 냉장고', emoji: '🧊', cat: 'kitchen', w: 0.96, d: 0.84, h: 1.98, pal: ['#faf8f4', '#e9dfd0', '#c79c6e', '#d3dbe1'], build: bFridge2 },
+  microwave: { name: '전자레인지 선반', emoji: '🍱', cat: 'kitchen', w: 0.8, d: 0.5, h: 1.56, pal: ['#f6f3ee', '#c79c6e', '#e9dfd0', '#3b3a38'], build: bMicrowave },
+  kitchenshelf: { name: '우드 오픈 선반', emoji: '🥫', cat: 'kitchen', w: 1.0, d: 0.36, h: 1.78, pal: ['#e2c9a4', '#f6f3ee', '#c79c6e', '#b98f62'], build: bKitchenshelf },
+
+  /* 욕실·세탁 */
+  bathtub: { name: '프리스탠딩 욕조', emoji: '🛁', cat: 'bath', w: 0.9, d: 1.65, h: 0.86, pal: ['#fbfaf7', '#f3efe7', '#e9e6df', '#c79c6e'], build: bBathtub },
+  washer: { name: '워시타워 (세탁+건조)', emoji: '🫧', cat: 'bath', w: 0.72, d: 0.72, h: 1.9, pal: ['#faf8f4', '#e9e6df', '#d3dbe1', '#c79c6e'], build: bWasher },
+  laundrybasket: { name: '라탄 빨래바구니', emoji: '🧺', cat: 'bath', w: 0.6, d: 0.6, h: 0.68, pal: ['#d9c4a6', '#c9b79a', '#e9dfd0', '#b8c4ae'], build: bLaundrybasket },
+  bathcabinet: { name: '우드 욕실 수납장', emoji: '🧴', cat: 'bath', w: 0.84, d: 0.46, h: 1.05, pal: ['#c79c6e', '#f6f3ee', '#e9dfd0', '#b98f62'], build: bBathcabinet },
+
+  /* 식물 */
+  plant: { name: '화분', emoji: '🪴', cat: 'plant', w: 0.58, d: 0.58, h: 1.34, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#a8b3a3', '#d9b08c'], build: bPlant },
+  monstera: { name: '몬스테라', emoji: '🌿', cat: 'plant', w: 0.74, d: 0.74, h: 2.0, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#a8b3a3', '#d9b08c'], build: bMonstera },
+  olive: { name: '올리브 나무', emoji: '🌳', cat: 'plant', w: 0.62, d: 0.62, h: 1.95, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#b8b3a6'], build: bOlive },
+  snake: { name: '산세베리아', emoji: '🌱', cat: 'plant', w: 0.44, d: 0.44, h: 1.02, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#a8b3a3'], build: bSnake },
+  strelitzia: { name: '극락조 (여인초)', emoji: '🌴', cat: 'plant', w: 0.85, d: 0.85, h: 2.42, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#a8b3a3'], build: bStrelitzia },
+  eucalyptus: { name: '유칼립투스', emoji: '🍃', cat: 'plant', w: 0.5, d: 0.5, h: 1.2, pal: ['#f3f0ea', '#c97b55', '#e6dccb', '#a8b3a3'], build: bEucalyptus },
+  hanging: { name: '스탠드 행잉 플랜트', emoji: '🌿', cat: 'plant', w: 0.56, d: 0.56, h: 1.95, pal: ['#f3f0ea', '#2f3238', '#c79c6e', '#b8c4ae'], build: bHanging },
+  planterbox: { name: '원목 플랜터 박스', emoji: '🪻', cat: 'plant', w: 1.1, d: 0.4, h: 1.0, pal: ['#c79c6e', '#f6f3ee', '#b98f62', '#e9dfd0'], build: bPlanterbox },
+
+  /* 참깨 */
+  dogbed: { name: '참깨 방석', emoji: '🐶', cat: 'dog', w: 0.9, d: 0.9, h: 0.22, pal: ['#e9dfd0', '#bcc9b4', '#e6d3b8', '#f0dcd2', '#c9d0c2'], build: bDogbed },
+  dogbowl: { name: '참깨 밥그릇', emoji: '🦴', cat: 'dog', w: 0.44, d: 0.36, h: 0.14, pal: ['#f1ece2', '#bcc9b4', '#d9c4a6', '#e9cfc4'], build: bDogbowl },
+  petsteps: { name: '강아지 펫 계단', emoji: '🪜', cat: 'dog', w: 0.62, d: 0.78, h: 0.5, pal: ['#f2ece1', '#c79c6e', '#bcc9b4', '#e3d9c8'], build: bPetsteps },
+  petfeeder: { name: '자동급식기', emoji: '🥣', cat: 'dog', w: 0.42, d: 0.48, h: 0.42, pal: ['#f6f3ee', '#c79c6e', '#bcc9b4', '#e9dfd0'], build: bPetfeeder },
+  petfence: { name: '화이트 펫 울타리', emoji: '🚧', cat: 'dog', w: 0.9, d: 0.26, h: 0.56, pal: ['#fbfaf7', '#f3efe7', '#e9dfd0', '#c79c6e'], build: bPetfence },
+  toybox: { name: '참깨 장난감 바구니', emoji: '🎾', cat: 'dog', w: 0.5, d: 0.5, h: 0.42, pal: ['#d9c4a6', '#bcc9b4', '#e9dfd0', '#c79c6e'], build: bToybox },
+  nosework: { name: '노즈워크 매트', emoji: '🐾', cat: 'dog', w: 1.1, d: 0.7, h: 0.08, pal: ['#bcc9b4', '#e9dfd0', '#d9c4a6', '#c7d3c0'], build: bNosework },
+
+  /* 소품 */
+  lamp: { name: '장스탠드', emoji: '💡', cat: 'deco', w: 0.5, d: 0.5, h: 1.45, pal: ['#f1ead9', '#dcc9aa', '#c3cdb8', '#e8d2b6', '#e9e2d5'], build: bLamp },
+  cushion: { name: '쿠션', emoji: '🧸', cat: 'deco', w: 0.54, d: 0.54, h: 0.2, pal: ['#e9dfd0', '#bcc9b4', '#e8d3bd', '#d9b892', '#d6dbd0'], build: bCushion },
+  cattower: { name: '캣타워', emoji: '🐈', cat: 'deco', w: 0.72, d: 0.72, h: 1.6, pal: ['#efe8db', '#d8b992', '#bcc9b4', '#e8d3bd'], build: bCattower },
+  campchair: { name: '캠핑 체어', emoji: '⛺', cat: 'deco', w: 0.62, d: 0.6, h: 0.86, pal: ['#f2ede4', '#bcc9b4', '#d8c3a5', '#d8b992'], build: bCampChair },
+  shoecabinet: { name: '신발장', emoji: '👟', cat: 'deco', w: 1.1, d: 0.36, h: 0.98, pal: ['#f4efe6', '#d8b992', '#c79c6e', '#e9dfd0'], build: bShoeCabinet },
 };
-const CATALOG_ORDER = ['sofa', 'bed', 'desk', 'chair', 'tv', 'rug', 'coffee', 'sidetable', 'lamp', 'plant', 'monstera', 'olive', 'snake', 'fireplace', 'dogbed', 'dogbowl', 'bookshelf', 'table', 'stool', 'cattower', 'turn', 'coffeeMachine', 'airfryer', 'vanity', 'rack', 'aircon', 'cushion', 'campchair', 'sideTable', 'shoecabinet'];
+
+const CATALOG_ORDER = [
+  'sofa', 'lsofa', 'armchair', 'beanbag', 'tv', 'rug', 'roundrug', 'coffee', 'fireplace', 'turn', 'sideTable', 'speaker', 'archmirror', 'dining4', 'projector', 'aircon',
+  'bed', 'qbed', 'sidetable', 'glasstable', 'wardrobe', 'drawer', 'desk', 'ldesk', 'chair', 'bookshelf', 'vanity', 'rack',
+  'table', 'stool', 'coffeeMachine', 'airfryer', 'coffeebar', 'winecooler', 'fridge2', 'microwave', 'kitchenshelf',
+  'bathtub', 'washer', 'laundrybasket', 'bathcabinet',
+  'plant', 'monstera', 'olive', 'snake', 'strelitzia', 'eucalyptus', 'hanging', 'planterbox',
+  'dogbed', 'dogbowl', 'petsteps', 'petfeeder', 'petfence', 'toybox', 'nosework',
+  'lamp', 'cushion', 'cattower', 'campchair', 'shoecabinet',
+];
+/* 바닥에 깔리는 러그·매트류: 겹침/충돌 검사에서 제외 */
+const FLAT_TYPES = { rug: 1, roundrug: 1, nosework: 1 };
 
 function defaultLayout() {
-  /* 16 × 8 화이트&우드 기본 집 — 방(침실·거실·서재·놀이터) / 주방 / 현관 / 화장실 + 초록 화분 7그루 */
+  /* 18 × 9 확장 집 — 깔끔하고 탁 트인 미니멀 기본 배치 (나머지 가구는 전부 '가구함' 창고에서 꺼내 꾸미기) */
   const d = (type, x, z, rot, ci) => ({ type: type, x: x, z: z, rot: rot || 0, ci: ci || 0, stored: false });
   return [
     /* 방 — 침실 (왼쪽 위, 창가) */
-    d('bed', 1.55, 1.5, 0, 0),
-    d('sidetable', 2.72, 0.5, 0, 0),
-    d('lamp', 3.32, 0.5, 0, 0),
-    d('plant', 2.72, 1.3, 0, 1),
-    d('snake', 0.4, 0.92, 0, 0),
+    d('bed', 1.55, 1.55, 0, 0),
+    d('sidetable', 2.72, 0.62, 0, 0),
+    d('lamp', 3.32, 0.62, 0, 0),
+    d('plant', 3.02, 1.55, 0, 1),
     /* 방 — 거실 (가운데 위) */
     d('sofa', 5.0, 0.95, 0, 0),
-    d('rug', 4.9, 3.25, 0, 0),
-    d('coffee', 4.9, 2.7, 0, 0),
-    d('cushion', 3.85, 3.9, 0, 1),
-    d('plant', 6.55, 0.5, 0, 0),
-    d('monstera', 0.64, 3.05, 0, 0),
-    d('tv', 0.34, 4.75, 3, 0),
-    /* 방 — 서재 (오른쪽 위) */
-    d('desk', 7.78, 2.7, 1, 0),
-    d('chair', 6.8, 2.7, 3, 0),
-    d('monstera', 8.3, 0.52, 0, 1),
-    /* 방 — 앞쪽 참깨 놀이터 */
-    d('bookshelf', 0.4, 6.3, 3, 0),
-    d('snake', 7.6, 5.55, 0, 1),
-    d('fireplace', 8.45, 5.6, 1, 0),
-    d('dogbed', 2.7, 6.6, 0, 0),
-    d('dogbowl', 3.55, 6.85, 0, 0),
+    d('rug', 5.0, 3.05, 0, 0),
+    d('coffee', 5.0, 2.85, 0, 0),
+    /* 방 — 서재 (오른쪽 벽) */
+    d('desk', 8.62, 3.2, 1, 0),
+    d('chair', 7.62, 3.2, 3, 0),
+    d('monstera', 8.55, 0.62, 0, 0),
+    /* 방 — 앞쪽 왼편 화분 + 참깨 놀이터 */
+    d('olive', 0.62, 4.3, 0, 0),
+    d('dogbed', 3.0, 7.35, 0, 0),
+    d('dogbowl', 3.95, 7.6, 0, 0),
     /* 주방 */
-    d('table', 10.75, 3.15, 0, 0),
-    d('stool', 10.3, 3.95, 0, 0),
-    d('stool', 11.2, 3.95, 0, 1),
-    d('snake', 12.25, 2.55, 0, 0),
+    d('table', 11.2, 3.05, 0, 0),
+    d('stool', 10.75, 3.92, 0, 0),
+    d('stool', 11.65, 3.92, 0, 1),
     /* 현관 */
-    d('shoecabinet', 12.24, 6.05, 1, 0),
-    d('olive', 9.25, 7.35, 0, 0),
+    d('shoecabinet', 12.9, 6.4, 1, 0),
+    d('olive', 9.72, 8.25, 0, 0),
   ];
 }
 
 /* ══════════════════════════════════════════════════════════════
    6. static architecture: floors, walls, window, fixtures
    ══════════════════════════════════════════════════════════════ */
-const HW = 2.7, WT = 0.16, BATH_COL = '#d5e4d3';
+const HW = 2.7, WT = 0.16;
+/* 호텔급 화장실 팔레트: 화이트/웜그레이 포세린 + 브라스·우드 포인트 */
+const BATH_WALL = '#f2f0ea', BATH_TRIM = '#fbfaf6', BATH_FLOOR = '#eceae5', BATH_FLOOR2 = '#e2dfd8', BATH_TILE = 1.2;
 
 function tintCss(hex, a) { const c = HX(hex); return css(clamp(c[0] * TINT[0], 0, 255), clamp(c[1] * TINT[1], 0, 255), clamp(c[2] * TINT[2], 0, 255), a === undefined ? 1 : a); }
 function tintRgba(hex, a) { const c = HX(hex); return 'rgba(' + clamp(c[0] * TINT[0], 0, 255) + ',' + clamp(c[1] * TINT[1], 0, 255) + ',' + clamp(c[2] * TINT[2], 0, 255) + ',' + a + ')'; }
 
 function buildFloors() {
   const f = FLOORS[theme.floor] || FLOORS[0];
-  const FX = KITCH_X1, FZ = GD; /* 욕실을 뺀 바닥: 0..12.6 × 0..8 */
+  const FX = KITCH_X1, FZ = GD; /* 욕실을 뺀 바닥: 0..13.2 × 0..9 */
   gp(0, 0, FX, FZ, 0, tintCss(f.base));
   if (f.id === 'wood' || f.id === 'walnut') {
-    for (let i = 0; i < 24; i++) {
+    const rows = Math.ceil(FZ / 0.3333);
+    for (let i = 0; i < rows; i++) {
       const z0 = i * 0.3333;
-      if (i % 2 === 1) gp(0, z0, FX, z0 + 0.3333, 0.0008, i % 4 === 1 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)');
+      if (i % 2 === 1) gp(0, z0, FX, Math.min(FZ, z0 + 0.3333), 0.0008, i % 4 === 1 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)');
       gline(0, z0, FX, z0, 0.0012, f.line, 1);
       for (let k = 0; k < 5; k++) { const jx = hash2(i, k) * (FX - 0.6) + 0.2; gline(jx, z0, jx, z0 + 0.3333, 0.0012, f.line, 1); }
     }
   } else if (f.id === 'herring') {
     const cw = 0.8;
-    for (let c = 0; c < 16; c++) {
+    for (let c = 0; c < 22; c++) {
       const x0 = c * cw, x1 = Math.min(FX, x0 + cw);
       if (x0 >= FX) break;
       gp(x0, 0, x1, FZ, 0.0007, c % 2 === 0 ? 'rgba(255,255,255,0.07)' : 'rgba(120,80,40,0.035)');
-      for (let k = -1; k < 11; k++) {
+      for (let k = -1; k < 13; k++) {
         if (c % 2 === 0) gline(x0, k * 0.8, x1, k * 0.8 + 0.8, 0.0012, f.line, 1.2);
         else gline(x0, k * 0.8 + 0.8, x1, k * 0.8, 0.0012, f.line, 1.2);
       }
       gline(x0, 0, x0, FZ, 0.0012, f.line, 1);
     }
+    gline(FX, 0, FX, FZ, 0.0012, f.line, 1);
   } else if (f.id === 'tile') {
     for (let x = 0; x <= FX + 0.001; x += 0.6) gline(x, 0, x, FZ, 0.0012, f.line, 1.1);
     for (let z = 0; z <= FZ + 0.001; z += 0.6) gline(0, z, FX, z, 0.0012, f.line, 1.1);
-    for (let i = 0; i < 8; i++) for (let k = 0; k < 14; k++) { if ((i + k) % 3 === 0) gp(k * 0.6, i * 1.0, k * 0.6 + 0.6, i * 1.0 + 1.0, 0.0007, 'rgba(255,255,255,0.20)'); }
+    for (let i = 0; i < 9; i++) for (let k = 0; k < 22; k++) { if ((i + k) % 3 === 0) gp(k * 0.6, i * 1.0, Math.min(FX, k * 0.6 + 0.6), i * 1.0 + 1.0, 0.0007, 'rgba(255,255,255,0.20)'); }
   } else {
     const cols = ['#c96b5a', '#3f6b52', '#d9b26a', '#8a9bb0', '#b7ac98'];
-    for (let i = 0; i < 330; i++) {
+    for (let i = 0; i < 430; i++) {
       const x = hash2(i, 1) * FX, z = hash2(i, 2) * FZ, r = 0.014 + hash2(i, 3) * 0.034;
       gell(x, z, 0.0012, r, r, tintRgba(cols[i % cols.length], 0.6));
     }
   }
-  /* bathroom: soft pale-green ceramic tiles (12.6..16 × 0..8) */
-  gp(KITCH_X1, 0, GW, GD, 0, tintCss(BATH_COL));
-  for (let x = KITCH_X1; x <= GW + 0.001; x += 0.48) gline(x, 0, x, GD, 0.0012, 'rgba(255,255,255,0.5)', 1.1);
-  for (let z = 0; z <= GD + 0.001; z += 0.48) gline(KITCH_X1, z, GW, z, 0.0012, 'rgba(255,255,255,0.5)', 1.1);
-  /* zone divider strips */
+  /* bathroom: 호텔급 화이트/웜그레이 대형 포세린 타일 (13.2..18 × 0..9) */
+  gp(KITCH_X1, 0, GW, GD, 0, tintCss(BATH_FLOOR));
+  const bcols = Math.ceil((GW - KITCH_X1) / BATH_TILE), brows = Math.ceil(GD / BATH_TILE);
+  for (let i = 0; i < bcols; i++) for (let j = 0; j < brows; j++) {
+    if ((i + j) % 2 === 1) continue;
+    const x0 = KITCH_X1 + i * BATH_TILE, z0 = j * BATH_TILE;
+    gp(x0, z0, Math.min(GW, x0 + BATH_TILE), Math.min(GD, z0 + BATH_TILE), 0.0006, tintCss(BATH_FLOOR2));
+  }
+  for (let x = KITCH_X1 + BATH_TILE; x < GW - 0.02; x += BATH_TILE) gline(x, 0, x, GD, 0.0012, 'rgba(142,136,126,0.32)', 1.2);
+  for (let z = BATH_TILE; z < GD - 0.02; z += BATH_TILE) gline(KITCH_X1, z, GW, z, 0.0012, 'rgba(142,136,126,0.32)', 1.2);
+  /* zone divider strips + brass bathroom threshold */
   gline(ROOM_X1, 0, ROOM_X1, GD, 0.0016, 'rgba(255,255,255,0.45)', 1.6);
-  gline(KITCH_X1, 0, KITCH_X1, GD, 0.0016, 'rgba(255,255,255,0.45)', 1.6);
   gline(ROOM_X1, KITCH_Z1, KITCH_X1, KITCH_Z1, 0.0016, 'rgba(255,255,255,0.45)', 1.6);
+  gline(KITCH_X1, 0, KITCH_X1, GD, 0.0018, 'rgba(194,160,99,0.85)', 2.2);
 }
 
 function buildWindowLight() {
@@ -1228,7 +1843,7 @@ function wallColFor(x) {
   const wt = WALLS[theme.wall];
   if (x < ROOM_X1) return wt.col;
   if (x < KITCH_X1) return mixCss(wt.col, '#fbf6ec', 0.45);
-  return BATH_COL;
+  return BATH_WALL;
 }
 
 function buildWalls() {
@@ -1243,11 +1858,15 @@ function buildWalls() {
     }
     for (let x = 0; x < ROOM_X1; x += 0.5) addBox(x + 0.25, 0, 0.022, 0.5, 0.11, 0.044, wt.trim);
     for (let x = ROOM_X1; x < KITCH_X1; x += 0.5) addBox(x + 0.25, 0, 0.022, 0.5, 0.11, 0.044, '#fbf6ec');
-    for (let x = KITCH_X1; x < GW; x += 0.5) addBox(x + 0.25, 0, 0.022, 0.5, 0.11, 0.044, '#f4faf4');
-    /* kitchen backsplash tiles (x 9.85..12.45) */
-    addBox(11.15, 0.94, 0.02, 2.6, 0.84, 0.04, '#f4eee2');
-    for (let x = 9.85; x < 12.46; x += 0.325) addBox(x, 0.94, 0.043, 0.014, 0.84, 0.012, '#e2d8c6');
-    for (const yy of [1.22, 1.5]) addBox(11.15, yy, 0.043, 2.6, 0.014, 0.012, '#e2d8c6');
+    for (let x = KITCH_X1; x < GW - 0.001; x += 0.5) { const w = Math.min(0.5, GW - x); addBox(x + w / 2, 0, 0.022, w, 0.11, 0.044, BATH_TRIM); }
+    /* bathroom back wall: white porcelain tile joints + brass pencil trim */
+    for (let x = KITCH_X1 + BATH_TILE; x < GW - 0.01; x += BATH_TILE) addBox(x, 0.12, 0.02, 0.025, HW - 0.14, 0.032, '#dbd8d1', { alpha: 0.7 });
+    for (const yy of [1.14, 2.24]) addBox((KITCH_X1 + GW) / 2, yy, 0.02, GW - KITCH_X1, 0.022, 0.032, '#d6d2ca', { alpha: 0.8 });
+    addBox((KITCH_X1 + GW) / 2, 0.92, 0.03, GW - KITCH_X1, 0.035, 0.04, '#c2a063');
+    /* kitchen backsplash tiles (x 10.3..12.9) */
+    addBox(11.6, 0.94, 0.02, 2.6, 0.84, 0.04, '#f4eee2');
+    for (let x = 10.3; x < 12.91; x += 0.325) addBox(x, 0.94, 0.043, 0.014, 0.84, 0.012, '#e2d8c6');
+    for (const yy of [1.22, 1.5]) addBox(11.6, yy, 0.043, 2.6, 0.014, 0.012, '#e2d8c6');
     buildWindow();
     buildWallDecor();
   }
@@ -1256,22 +1875,24 @@ function buildWalls() {
     for (let z = 0; z < GD; z += 0.5) addBox(-WT / 2, 0, z + 0.25, WT, HW, 0.5, wt.col, { topCol: '#fbf8f2', shade: 1.3 });
     for (let z = 0; z < GD; z += 0.5) addBox(0.022, 0, z + 0.25, 0.044, 0.11, 0.5, wt.trim);
   }
-  /* right wall (bathroom tile) */
+  /* right wall (bathroom — 화이트 포세린 타일 + 브라스 라인) */
   if (camDir[0] < -0.04) {
-    for (let z = 0; z < GD; z += 0.5) addBox(GW + WT / 2, 0, z + 0.25, WT, HW, 0.5, BATH_COL, { topCol: '#f4faf4', shade: 1.1 });
-    addBox(GW - 0.015, 1.08, GD / 2, 0.03, 0.05, GD, '#f4faf4');
-    for (let z = 0.5; z < GD; z += 0.5) addBox(GW - 0.01, 0, z, 0.02, 1.08, 0.014, '#f4faf4', { alpha: 0.55 });
+    for (let z = 0; z < GD; z += 0.5) addBox(GW + WT / 2, 0, z + 0.25, WT, HW, 0.5, BATH_WALL, { topCol: '#fbfaf6', shade: 1.1 });
+    for (let z = 0; z < GD; z += 0.5) addBox(GW - 0.02, 0, z + 0.25, 0.04, 0.11, 0.5, BATH_TRIM);
+    for (let z = BATH_TILE; z < GD - 0.01; z += BATH_TILE) addBox(GW - 0.014, 0.12, z, 0.028, HW - 0.14, 0.025, '#dbd8d1', { alpha: 0.7 });
+    for (const yy of [1.14, 2.24]) addBox(GW - 0.014, yy, GD / 2, 0.028, 0.022, GD, '#d6d2ca', { alpha: 0.8 });
+    addBox(GW - 0.03, 0.92, GD / 2, 0.04, 0.035, GD, '#c2a063');
   }
   /* interior partitions (thin, two-sided) */
   /* A: 방 | 주방 — 뒤쪽 벽에서 1.2까지 */
   addBox(ROOM_X1, 0, 0.6, 0.14, HW, 1.2, wt.col, { topCol: '#fbf8f2', shade: 1.15 });
   addBox(ROOM_X1, 0, 0.59, 0.152, 0.11, 1.17, wt.trim);
-  /* B: 주방 | 화장실 — 뒤쪽 벽에서 2.0까지 */
-  addBox(KITCH_X1, 0, 1.0, 0.14, HW, 2.0, BATH_COL, { topCol: '#f4faf4', shade: 1.12 });
-  addBox(KITCH_X1, 0, 0.99, 0.152, 0.11, 1.97, '#f4faf4');
-  /* C: 현관 | 화장실 — 앞쪽 코트 걸이 벽 (z 5.0..6.8) */
-  addBox(KITCH_X1, 0, 5.9, 0.14, HW, 1.8, BATH_COL, { topCol: '#f4faf4', shade: 1.12 });
-  addBox(KITCH_X1, 0, 5.89, 0.152, 0.11, 1.77, '#f4faf4');
+  /* B: 주방 | 화장실 — 뒤쪽 벽에서 2.2까지 */
+  addBox(KITCH_X1, 0, 1.1, 0.14, HW, 2.2, BATH_WALL, { topCol: '#fbfaf6', shade: 1.12 });
+  addBox(KITCH_X1, 0, 1.09, 0.152, 0.11, 2.17, BATH_TRIM);
+  /* C: 현관 | 화장실 — 앞쪽 코트 걸이 벽 (z 5.5..7.3) */
+  addBox(KITCH_X1, 0, 6.4, 0.14, HW, 1.8, BATH_WALL, { topCol: '#fbfaf6', shade: 1.12 });
+  addBox(KITCH_X1, 0, 6.39, 0.152, 0.11, 1.77, BATH_TRIM);
 }
 
 function buildWindow() {
@@ -1391,7 +2012,7 @@ function buildWallDecor() {
   addEll(7.25, 1.99, z + 0.04, 0.06, 0.08, '#2d5436', { flat: true, bias: 0.012 });
   addEll(7.1, 1.99, z + 0.04, 0.05, 0.07, '#558c5e', { flat: true, bias: 0.012 });
   /* wall clock (oak rim) */
-  const cx = 8.15, cy = 2.06;
+  const cx = 8.5, cy = 2.06;
   addEll(cx, cy, z + 0.008, 0.185, 0.185, '#c79c6e', { flat: true, bias: 0.004 });
   addEll(cx, cy, z + 0.012, 0.165, 0.165, '#fbf8f1', { flat: true, bias: 0.008 });
   emitPoly([[cx - 0.012, cy + 0.1, z + 0.018], [cx + 0.012, cy + 0.1, z + 0.018], [cx + 0.012, cy - 0.012, z + 0.018], [cx - 0.012, cy - 0.012, z + 0.018]], 0, 0, 1, HX('#3a2e26'), { bias: 0.02 });
@@ -1399,60 +2020,60 @@ function buildWallDecor() {
 }
 
 function buildKitchenStatic() {
-  /* double-door fridge — 화이트 + 오크 손잡이 */
-  addBox(9.33, 0, 0.42, 0.88, 1.94, 0.74, '#faf8f4');
-  addBox(9.33, 0.66, 0.793, 0.014, 1.26, 0.012, '#ddd8cd');
-  addBox(9.33, 0.64, 0.793, 0.88, 0.02, 0.012, '#ddd8cd');
-  addBox(9.255, 1.0, 0.805, 0.036, 0.5, 0.05, '#c79c6e');
-  addBox(9.405, 1.0, 0.805, 0.036, 0.5, 0.05, '#c79c6e');
-  addBox(9.33, 0.5, 0.805, 0.46, 0.04, 0.05, '#c79c6e');
-  addBox(9.53, 1.47, 0.796, 0.06, 0.06, 0.014, '#c97b55');
-  addBox(9.53, 1.34, 0.796, 0.06, 0.06, 0.014, '#6f8a72');
-  addBox(9.1, 1.32, 0.792, 0.2, 0.26, 0.01, '#f2e6c8');
-  addBox(9.1, 1.42, 0.797, 0.05, 0.05, 0.012, '#c97b55');
-  /* counter run: 화이트 하부장 + 오크 걸레받이 + 화이트 대리석 상판 (x 9.85..12.45) */
-  const CX = 11.15;
+  /* double-door fridge — 화이트 + 오크 손잡이 (x 9.34..10.22) */
+  addBox(9.78, 0, 0.42, 0.88, 1.94, 0.74, '#faf8f4');
+  addBox(9.78, 0.66, 0.793, 0.014, 1.26, 0.012, '#ddd8cd');
+  addBox(9.78, 0.64, 0.793, 0.88, 0.02, 0.012, '#ddd8cd');
+  addBox(9.705, 1.0, 0.805, 0.036, 0.5, 0.05, '#c79c6e');
+  addBox(9.855, 1.0, 0.805, 0.036, 0.5, 0.05, '#c79c6e');
+  addBox(9.78, 0.5, 0.805, 0.46, 0.04, 0.05, '#c79c6e');
+  addBox(9.98, 1.47, 0.796, 0.06, 0.06, 0.014, '#c97b55');
+  addBox(9.98, 1.34, 0.796, 0.06, 0.06, 0.014, '#6f8a72');
+  addBox(9.55, 1.32, 0.792, 0.2, 0.26, 0.01, '#f2e6c8');
+  addBox(9.55, 1.42, 0.797, 0.05, 0.05, 0.012, '#c97b55');
+  /* counter run: 화이트 하부장 + 오크 걸레받이 + 화이트 대리석 상판 (x 10.3..12.9) */
+  const CX = 11.6;
   addBox(CX, 0, 0.36, 2.52, 0.07, 0.54, '#b8a184');
   addBox(CX, 0.07, 0.34, 2.6, 0.79, 0.6, '#f3efe7');
-  for (const x of [10.5, 11.15, 11.8]) { addBox(x, 0.1, 0.643, 0.014, 0.72, 0.012, '#ddd5c6'); addBox(x - 0.1, 0.62, 0.652, 0.1, 0.025, 0.02, '#c79c6e'); }
+  for (const x of [10.95, 11.6, 12.25]) { addBox(x, 0.1, 0.643, 0.014, 0.72, 0.012, '#ddd5c6'); addBox(x - 0.1, 0.62, 0.652, 0.1, 0.025, 0.02, '#c79c6e'); }
   addBox(CX, 0.86, 0.36, 2.64, 0.07, 0.68, '#f8f5ee', { topCol: '#fffdf8' });
   /* sink + brushed brass faucet */
-  addBox(11.65, 0.925, 0.36, 0.56, 0.02, 0.42, '#c9d1d3');
-  addBox(11.65, 0.94, 0.36, 0.48, 0.012, 0.34, '#8c989b');
-  addCyl(11.65, 0.93, 0.14, 0.3, 0.024, 0.024, '#b39a74', { seg: 10 });
-  addBox(11.65, 1.2, 0.22, 0.04, 0.04, 0.2, '#b39a74');
-  addCyl(11.65, 1.13, 0.3, 0.09, 0.022, 0.022, '#b39a74', { seg: 10 });
+  addBox(12.1, 0.925, 0.36, 0.56, 0.02, 0.42, '#c9d1d3');
+  addBox(12.1, 0.94, 0.36, 0.48, 0.012, 0.34, '#8c989b');
+  addCyl(12.1, 0.93, 0.14, 0.3, 0.024, 0.024, '#b39a74', { seg: 10 });
+  addBox(12.1, 1.2, 0.22, 0.04, 0.04, 0.2, '#b39a74');
+  addCyl(12.1, 1.13, 0.3, 0.09, 0.022, 0.022, '#b39a74', { seg: 10 });
   /* induction hob */
-  addBox(10.62, 0.932, 0.36, 0.58, 0.016, 0.42, '#2d3136');
-  addCyl(10.5, 0.948, 0.36, 0.004, 0.09, 0.09, '#474d55', { seg: 14 });
-  addCyl(10.76, 0.948, 0.36, 0.004, 0.09, 0.09, '#474d55', { seg: 14 });
+  addBox(11.07, 0.932, 0.36, 0.58, 0.016, 0.42, '#2d3136');
+  addCyl(10.95, 0.948, 0.36, 0.004, 0.09, 0.09, '#474d55', { seg: 14 });
+  addCyl(11.21, 0.948, 0.36, 0.004, 0.09, 0.09, '#474d55', { seg: 14 });
   /* counter greens: terracotta herb pot, white pots, jar, cutting board */
-  addCyl(10.98, 0.93, 0.2, 0.13, 0.06, 0.07, '#c97b55', { seg: 12 });
-  addCyl(10.98, 1.06, 0.2, 0.02, 0.072, 0.074, '#d9976f', { seg: 12 });
-  addEll(10.98, 1.14, 0.2, 0.09, 0.075, '#558c5e', { bias: 0.02 });
-  addEll(10.92, 1.1, 0.2, 0.05, 0.05, '#6fa874', { bias: 0.022 });
-  addEll(11.05, 1.1, 0.2, 0.05, 0.05, '#3f6e49', { bias: 0.022 });
-  addEll(10.98, 1.21, 0.2, 0.045, 0.06, '#3f6e49', { bias: 0.026 });
-  addBox(11.2, 0.932, 0.54, 0.34, 0.02, 0.22, '#c79c6e');
-  addCyl(10.2, 0.93, 0.16, 0.13, 0.048, 0.052, '#f3f0ea', { seg: 10 });
-  addEll(10.2, 1.12, 0.16, 0.06, 0.06, '#6fa874', { bias: 0.02 });
-  addEll(10.14, 1.08, 0.16, 0.035, 0.04, '#3f6e49', { bias: 0.022 });
-  addCyl(10.31, 0.93, 0.2, 0.11, 0.042, 0.042, '#d9c9a8', { seg: 10 });
-  addCyl(12.2, 0.93, 0.3, 0.12, 0.05, 0.062, '#f3f0ea', { seg: 12 });
-  addEll(12.2, 1.14, 0.3, 0.075, 0.07, '#6fa874', { bias: 0.02 });
-  addEll(12.14, 1.1, 0.3, 0.04, 0.045, '#3f6e49', { bias: 0.022 });
-  addEll(12.27, 1.09, 0.3, 0.04, 0.045, '#558c5e', { bias: 0.022 });
-  addEll(12.2, 1.22, 0.3, 0.04, 0.05, '#3f6e49', { bias: 0.026 });
+  addCyl(11.43, 0.93, 0.2, 0.13, 0.06, 0.07, '#c97b55', { seg: 12 });
+  addCyl(11.43, 1.06, 0.2, 0.02, 0.072, 0.074, '#d9976f', { seg: 12 });
+  addEll(11.43, 1.14, 0.2, 0.09, 0.075, '#558c5e', { bias: 0.02 });
+  addEll(11.37, 1.1, 0.2, 0.05, 0.05, '#6fa874', { bias: 0.022 });
+  addEll(11.5, 1.1, 0.2, 0.05, 0.05, '#3f6e49', { bias: 0.022 });
+  addEll(11.43, 1.21, 0.2, 0.045, 0.06, '#3f6e49', { bias: 0.026 });
+  addBox(11.65, 0.932, 0.54, 0.34, 0.02, 0.22, '#c79c6e');
+  addCyl(10.65, 0.93, 0.16, 0.13, 0.048, 0.052, '#f3f0ea', { seg: 10 });
+  addEll(10.65, 1.12, 0.16, 0.06, 0.06, '#6fa874', { bias: 0.02 });
+  addEll(10.59, 1.08, 0.16, 0.035, 0.04, '#3f6e49', { bias: 0.022 });
+  addCyl(10.76, 0.93, 0.2, 0.11, 0.042, 0.042, '#d9c9a8', { seg: 10 });
+  addCyl(12.65, 0.93, 0.3, 0.12, 0.05, 0.062, '#f3f0ea', { seg: 12 });
+  addEll(12.65, 1.14, 0.3, 0.075, 0.07, '#6fa874', { bias: 0.02 });
+  addEll(12.59, 1.1, 0.3, 0.04, 0.045, '#3f6e49', { bias: 0.022 });
+  addEll(12.72, 1.09, 0.3, 0.04, 0.045, '#558c5e', { bias: 0.022 });
+  addEll(12.65, 1.22, 0.3, 0.04, 0.05, '#3f6e49', { bias: 0.026 });
   /* upper cabinets: matte white + oak handles */
   addBox(CX, 1.76, 0.19, 2.6, 0.025, 0.37, '#fbf8f2');
   addBox(CX, 1.785, 0.19, 2.6, 0.66, 0.36, '#f6f3ed');
-  for (const x of [10.5, 11.15, 11.8]) { addBox(x, 1.82, 0.373, 0.014, 0.58, 0.012, '#ddd5c6'); addBox(x - 0.09, 1.84, 0.382, 0.1, 0.025, 0.02, '#c79c6e'); }
+  for (const x of [10.95, 11.6, 12.25]) { addBox(x, 1.82, 0.373, 0.014, 0.58, 0.012, '#ddd5c6'); addBox(x - 0.09, 1.84, 0.382, 0.1, 0.025, 0.02, '#c79c6e'); }
   addBox(CX, 1.745, 0.22, 2.44, 0.012, 0.07, mixH('#f3ecdc', '#ffe4ae', NIGHT), { emis: true });
   addGlow(CX, 1.5, 0.4, 1.2, [255, 220, 160], 0.14 * NIGHT, true);
 }
 
 function buildEntryStatic() {
-  const dx = 10.7, dz = 7.9;
+  const dx = 11.2, dz = 8.9;
   /* door frame + oak leaf */
   addBox(dx - 0.52, 0, dz, 0.07, 2.14, 0.11, '#faf7f1');
   addBox(dx + 0.52, 0, dz, 0.07, 2.14, 0.11, '#faf7f1');
@@ -1464,92 +2085,114 @@ function buildEntryStatic() {
   addCyl(dx + 0.36, 0.93, dz + 0.07, 0.02, 0.03, 0.03, '#d1b078', { seg: 8 });
   addEll(dx, 1.62, dz + 0.045, 0.025, 0.025, '#4a3a2c', { flat: true, bias: 0.02 });
   /* woven jute round doormat with rings */
-  addCyl(dx, 0.002, 7.08, 0.016, 0.5, 0.5, '#d3bd99', { seg: 22 });
-  addCyl(dx, 0.02, 7.08, 0.006, 0.35, 0.35, '#f4ecdd', { seg: 22 });
-  addCyl(dx, 0.026, 7.08, 0.006, 0.27, 0.27, '#c6ab84', { seg: 22 });
+  addCyl(dx, 0.002, 8.08, 0.016, 0.5, 0.5, '#d3bd99', { seg: 22 });
+  addCyl(dx, 0.02, 8.08, 0.006, 0.35, 0.35, '#f4ecdd', { seg: 22 });
+  addCyl(dx, 0.026, 8.08, 0.006, 0.27, 0.27, '#c6ab84', { seg: 22 });
   /* slippers: cream + sage / terracotta */
-  addBox(11.34, 0, 7.32, 0.15, 0.03, 0.26, '#f3ece0', { ry: 0.15 });
-  addBox(11.34, 0.03, 7.38, 0.15, 0.035, 0.07, '#8fa58e', { ry: 0.15 });
-  addBox(11.56, 0, 7.3, 0.15, 0.03, 0.26, '#efe6d6', { ry: 0.05 });
-  addBox(11.56, 0.03, 7.36, 0.15, 0.035, 0.07, '#c97b55', { ry: 0.05 });
+  addBox(11.84, 0, 8.32, 0.15, 0.03, 0.26, '#f3ece0', { ry: 0.15 });
+  addBox(11.84, 0.03, 8.38, 0.15, 0.035, 0.07, '#8fa58e', { ry: 0.15 });
+  addBox(12.06, 0, 8.3, 0.15, 0.03, 0.26, '#efe6d6', { ry: 0.05 });
+  addBox(12.06, 0.03, 8.36, 0.15, 0.035, 0.07, '#c97b55', { ry: 0.05 });
   /* coat rail on partition C (west face) */
-  addBox(12.5, 1.62, 6.05, 0.04, 0.12, 0.86, '#c79c6e');
-  for (const z of [5.75, 6.05, 6.35]) addBox(12.47, 1.62, z, 0.06, 0.06, 0.06, '#a07850');
+  addBox(13.1, 1.62, 6.4, 0.04, 0.12, 0.86, '#c79c6e');
+  for (const z of [6.1, 6.4, 6.7]) addBox(13.07, 1.62, z, 0.06, 0.06, 0.06, '#a07850');
   /* static airy plant at the room|entry corner: white ceramic pot, ficus */
-  addCyl(8.98, 0, 4.85, 0.32, 0.14, 0.18, '#f3f0ea', { seg: 14 });
-  addCyl(8.98, 0.32, 4.85, 0.03, 0.186, 0.19, '#ffffff', { seg: 14, topCol: '#5a4535' });
-  addCyl(8.98, 0.35, 4.85, 0.55, 0.03, 0.02, '#9a7c5e', { seg: 8 });
-  addEll(8.98, 1.02, 4.85, 0.2, 0.15, '#3f6e49', { bias: 0.02 });
-  addEll(8.86, 0.9, 4.87, 0.14, 0.11, '#558c5e', { bias: 0.015 });
-  addEll(9.1, 0.92, 4.83, 0.14, 0.11, '#2d5436', { bias: 0.015 });
-  addEll(8.98, 1.18, 4.85, 0.15, 0.12, '#6fa874', { bias: 0.03 });
-  addEll(9.01, 1.3, 4.85, 0.1, 0.1, '#3f6e49', { bias: 0.04 });
+  addCyl(9.42, 0, 5.28, 0.32, 0.14, 0.18, '#f3f0ea', { seg: 14 });
+  addCyl(9.42, 0.32, 5.28, 0.03, 0.186, 0.19, '#ffffff', { seg: 14, topCol: '#5a4535' });
+  addCyl(9.42, 0.35, 5.28, 0.55, 0.03, 0.02, '#9a7c5e', { seg: 8 });
+  addEll(9.42, 1.02, 5.28, 0.2, 0.15, '#3f6e49', { bias: 0.02 });
+  addEll(9.3, 0.9, 5.3, 0.14, 0.11, '#558c5e', { bias: 0.015 });
+  addEll(9.54, 0.92, 5.26, 0.14, 0.11, '#2d5436', { bias: 0.015 });
+  addEll(9.42, 1.18, 5.28, 0.15, 0.12, '#6fa874', { bias: 0.03 });
+  addEll(9.45, 1.3, 5.28, 0.1, 0.1, '#3f6e49', { bias: 0.04 });
 }
 
 function buildBathStatic() {
-  /* shower booth (back-right corner): 13.95..15.95 × 0.1..1.95 */
-  const sx0 = 13.95, sx1 = 15.95, sz0 = 0.1, sz1 = 1.95;
+  /* 호텔급 화이트&웜그레이 포세린 욕실 (x 13.2..18.0, z 0..9.0) — 설비는 모두 벽 쪽에만 붙여 가운데는 넓게 비워 둠 */
+  const brass = '#c2a063';
+  const SL = 13.9, SR = 14.96; /* 우드 슬랫 포인트 월 (뒤쪽 벽 왼편) */
+  addBox((SL + SR) / 2, 0.06, 0.02, SR - SL + 0.06, 2.44, 0.03, '#a9845c');
+  for (let i = 0; i < 10; i++) addBox(SL + 0.05 + i * 0.107, 0.09, 0.045, 0.052, 2.38, 0.05, i % 2 ? '#cda57a' : '#c1976b');
+
+  /* ── 1) 워크인 샤워부스 (뒤-오른쪽, x 15.0..17.9 × z 0.1..2.15) ── */
+  const sx0 = 15.0, sx1 = 17.9, sz0 = 0.1, sz1 = 2.15;
   const scx = (sx0 + sx1) / 2, scz = (sz0 + sz1) / 2, sw = sx1 - sx0, sd = sz1 - sz0;
-  addBox(scx, 0, scz, sw, 0.06, sd, '#f3f5f2');
-  addBox(scx, 0.06, sz1, sw, 1.92, 0.04, [190, 226, 234], { alpha: 0.34, noCull: true });
-  addBox(sx0, 0.06, scz, 0.04, 1.92, sd, [190, 226, 234], { alpha: 0.34, noCull: true });
-  addBox(scx, 1.98, sz1, sw + 0.04, 0.05, 0.06, '#8d9799');
-  addBox(sx0, 1.98, scz, 0.06, 0.05, sd + 0.04, '#8d9799');
-  addBox(sx0, 0.06, sz1, 0.06, 1.92, 0.06, '#8d9799');
-  addBox(sx1, 0.06, sz1, 0.06, 1.92, 0.06, '#8d9799');
-  addBox(15.3, 0.94, sz1 + 0.03, 0.05, 0.34, 0.05, '#9aa4a6');
-  /* glass sheen */
-  emitPoly([[14.3, 1.9, sz1 + 0.025], [14.65, 1.9, sz1 + 0.025], [14.4, 0.15, sz1 + 0.025], [14.05, 0.15, sz1 + 0.025]], 0, 0, 1, [255, 255, 255], { emis: true, alpha: 0.18, bias: 0.05 });
-  /* shower head + pipe */
-  addBox(15.62, 1.15, 0.07, 0.05, 0.95, 0.05, '#8d9799');
-  addBox(15.62, 2.06, 0.16, 0.05, 0.05, 0.22, '#8d9799');
-  addEll(15.62, 2.06, 0.3, 0.13, 0.06, '#b9c2c4', { bias: 0.06 });
-  /* shampoo bottles */
-  addCyl(14.2, 0.06, 0.3, 0.2, 0.05, 0.045, '#e6c3b4', { seg: 10 });
-  addCyl(14.33, 0.06, 0.27, 0.24, 0.045, 0.04, '#a9bba0', { seg: 10 });
-  /* toilet */
-  addBox(15.62, 0, 3.3, 0.32, 0.78, 0.5, '#fbfaf6');
-  addBox(15.62, 0.78, 3.3, 0.36, 0.05, 0.54, '#fffdf8');
-  addBox(15.62, 0.83, 3.3, 0.1, 0.03, 0.12, '#c9ced2');
-  addCyl(15.2, 0, 3.3, 0.4, 0.22, 0.24, '#fbfaf6', { seg: 14 });
-  addCyl(15.16, 0.4, 3.3, 0.05, 0.26, 0.25, '#fffdf8', { seg: 14 });
-  /* vanity + basin + faucet: matte white cabinet, white marble top, brass tap */
-  addBox(15.68, 0, 5.4, 0.44, 0.78, 1.1, '#f3efe7');
-  addBox(15.68, 0.78, 5.4, 0.48, 0.05, 1.14, '#f8f5ee');
-  addBox(15.68, 0.25, 5.4, 0.46, 0.02, 1.06, '#ddd5c6');
-  addBox(15.44, 0.55, 5.62, 0.02, 0.03, 0.16, '#c79c6e');
-  addBox(15.44, 0.55, 5.18, 0.02, 0.03, 0.16, '#c79c6e');
-  addCyl(15.56, 0.83, 5.4, 0.08, 0.19, 0.2, '#ffffff', { seg: 16 });
-  addCyl(15.56, 0.885, 5.4, 0.01, 0.16, 0.16, '#dbe9ee', { seg: 16 });
-  addCyl(15.86, 0.83, 5.4, 0.2, 0.02, 0.02, '#b39a74', { seg: 8 });
-  addBox(15.76, 1.01, 5.4, 0.18, 0.03, 0.04, '#b39a74');
-  /* mirror on right wall (oak frame) */
-  addBox(15.965, 1.16, 5.4, 0.03, 0.9, 0.9, '#c79c6e');
-  addBox(15.945, 1.21, 5.4, 0.02, 0.8, 0.8, [214, 232, 238], { emis: true, flat: false });
-  emitPoly([[15.93, 1.95, 5.68], [15.93, 1.95, 5.52], [15.93, 1.3, 5.14], [15.93, 1.3, 5.3]], 0, 0, 1, [255, 255, 255], { emis: true, alpha: 0.55, bias: 0.02, noCull: true });
-  /* towel bar + sage towel */
-  addBox(15.93, 1.44, 6.75, 0.04, 0.04, 0.56, '#8d9799');
-  addBox(15.9, 0.86, 6.75, 0.06, 0.58, 0.34, '#b8c8b2');
-  addBox(15.9, 1.06, 6.75, 0.065, 0.06, 0.34, '#f6ede0');
-  /* sage bath mat */
-  addBox(14.25, 0.002, 4.6, 0.95, 0.02, 0.56, '#e9e2d2');
-  addBox(14.25, 0.022, 4.6, 0.8, 0.008, 0.4, '#c3d1bc');
-  /* static potted fern in white ceramic (left of shower) */
-  addCyl(13.2, 0, 0.5, 0.34, 0.15, 0.19, '#f3f0ea', { seg: 14 });
-  addCyl(13.2, 0.34, 0.5, 0.03, 0.196, 0.2, '#ffffff', { seg: 14, topCol: '#5a4535' });
-  addEll(13.2, 0.62, 0.5, 0.26, 0.14, '#3f6e49', { bias: 0.01 });
-  addEll(13.02, 0.72, 0.5, 0.17, 0.11, '#558c5e', { bias: 0.02 });
-  addEll(13.38, 0.7, 0.5, 0.17, 0.11, '#558c5e', { bias: 0.02 });
-  addEll(13.12, 0.86, 0.5, 0.13, 0.1, '#6fa874', { bias: 0.03 });
-  addEll(13.3, 0.88, 0.5, 0.13, 0.1, '#2d5436', { bias: 0.03 });
-  addEll(13.2, 1.0, 0.5, 0.1, 0.1, '#3f6e49', { bias: 0.04 });
+  addBox(scx, 0, scz, sw, 0.07, sd, '#f8f7f3', { topCol: '#fcfbf8' });
+  addBox(scx, 0.07, sz0 + 0.2, sw - 0.5, 0.012, 0.07, '#c7c3bb');
+  /* 대형 로우아이언 유리 (앞면 + 왼쪽 옆면) */
+  addBox(scx, 0.07, sz1, sw, 1.98, 0.035, [186, 216, 224], { alpha: 0.24, noCull: true });
+  addBox(sx0, 0.07, scz, 0.035, 1.98, sd, [186, 216, 224], { alpha: 0.24, noCull: true });
+  /* 브라스 프레임 + 손잡이 */
+  addBox(scx, 2.04, sz1, sw + 0.05, 0.045, 0.055, brass);
+  addBox(sx0, 2.04, scz, 0.055, 0.045, sd + 0.05, brass);
+  addBox(sx0, 0.07, sz1, 0.055, 1.98, 0.055, brass);
+  addBox(sx1, 0.07, sz1, 0.055, 1.98, 0.055, brass);
+  addBox(sx0, 0.07, sz1, 0.055, 0.055, 0.055, brass);
+  addBox(sx0 + 0.55, 0.92, sz1 + 0.04, 0.045, 0.44, 0.05, brass);
+  addBox(sx0, 0.07, sz1, 0.055, 0.055, 0.055, brass);
+  /* 유리 광택 */
+  emitPoly([[15.9, 1.95, sz1 + 0.024], [16.4, 1.95, sz1 + 0.024], [16.05, 0.14, sz1 + 0.024], [15.55, 0.14, sz1 + 0.024]], 0, 0, 1, [255, 255, 255], { emis: true, alpha: 0.18, bias: 0.5 });
+  emitPoly([[17.0, 1.95, sz1 + 0.024], [17.16, 1.95, sz1 + 0.024], [16.81, 0.14, sz1 + 0.024], [16.65, 0.14, sz1 + 0.024]], 0, 0, 1, [255, 255, 255], { emis: true, alpha: 0.13, bias: 0.5 });
+  emitPoly([[sx0 + 0.024, 1.95, 0.5], [sx0 + 0.024, 1.95, 0.72], [sx0 + 0.024, 0.14, 0.3], [sx0 + 0.024, 0.14, 0.08]], 0, 0, 1, [255, 255, 255], { emis: true, alpha: 0.16, bias: 0.5, noCull: true });
+  /* 레인 샤워 헤드 (브라스) + 핸드샤워 */
+  addBox(17.2, 2.12, 0.18, 0.05, 0.05, 0.3, brass);
+  addCyl(17.2, 2.05, 0.36, 0.035, 0.17, 0.19, brass, { seg: 20 });
+  addCyl(17.2, 2.03, 0.36, 0.022, 0.13, 0.13, '#eae5d9', { seg: 20 });
+  addBox(17.84, 1.1, 0.22, 0.045, 0.72, 0.045, brass);
+  /* 샴푸 병 + 오크 코너 스툴 */
+  addBox(15.24, 0.07, 0.36, 0.34, 0.3, 0.34, '#c79c6e', { topCol: '#d8b992' });
+  addCyl(15.17, 0.37, 0.26, 0.2, 0.05, 0.045, '#e6c3b4', { seg: 10 });
+  addCyl(15.3, 0.37, 0.3, 0.24, 0.045, 0.04, '#a9bba0', { seg: 10 });
+  addCyl(15.24, 0.37, 0.43, 0.16, 0.04, 0.045, '#f3f0ea', { seg: 10 });
+
+  /* ── 2) 월풀형 변기 (오른쪽 벽, z 3.9) ── */
+  addBox(GW - 0.4, 0, 3.9, 0.32, 0.78, 0.5, '#fbfaf6');
+  addBox(GW - 0.4, 0.78, 3.9, 0.36, 0.05, 0.54, '#fffdf8');
+  addBox(GW - 0.4, 0.83, 3.9, 0.1, 0.03, 0.12, '#c2a063');
+  addCyl(GW - 0.82, 0, 3.9, 0.4, 0.22, 0.24, '#fbfaf6', { seg: 14 });
+  addCyl(GW - 0.86, 0.4, 3.9, 0.05, 0.26, 0.25, '#fffdf8', { seg: 14 });
+
+  /* ── 3) 세면대 (오른쪽 벽, z 6.0) : 화이트 마블 상판 + 브라스 수전 + 오크/브라스 거울 ── */
+  const VX = GW - 0.27; /* 17.73 */
+  addBox(VX, 0, 6.0, 0.5, 0.78, 1.3, '#f4f0e8');
+  addBox(VX, 0.78, 6.0, 0.54, 0.05, 1.34, '#faf8f2', { topCol: '#fffdf9' });
+  addBox(VX - 0.262, 0.25, 6.0, 0.02, 0.02, 1.2, '#ddd5c6');
+  addBox(VX - 0.27, 0.56, 6.28, 0.025, 0.03, 0.2, brass);
+  addBox(VX - 0.27, 0.56, 5.72, 0.025, 0.03, 0.2, brass);
+  addCyl(17.66, 0.83, 6.0, 0.11, 0.21, 0.23, '#ffffff', { seg: 18 });
+  addCyl(17.66, 0.94, 6.0, 0.012, 0.18, 0.18, '#dbe9ee', { seg: 18, emis: true });
+  addCyl(17.88, 0.83, 6.0, 0.24, 0.022, 0.022, brass, { seg: 8 });
+  addBox(17.8, 1.05, 6.0, 0.18, 0.03, 0.045, brass);
+  addCyl(17.72, 0.99, 6.0, 0.07, 0.02, 0.02, brass, { seg: 8 });
+  /* 오크 백보드 + 브라스 프레임 거울 (벽면 1.2..2.12) */
+  addBox(17.992, 1.16, 6.0, 0.03, 1.0, 1.08, '#c79c6e');
+  addBox(17.96, 1.2, 6.0, 0.03, 0.92, 1.0, brass);
+  addBox(17.94, 1.24, 6.0, 0.02, 0.84, 0.92, [214, 232, 238], { emis: true });
+  emitPoly([[17.925, 2.02, 6.28], [17.925, 2.02, 6.1], [17.925, 1.38, 5.72], [17.925, 1.38, 5.9]], 0, 0, 1, [255, 255, 255], { emis: true, alpha: 0.5, bias: 0.5, noCull: true });
+  /* 타월 바 + 웜화이트 타월 (z 7.85) */
+  addBox(GW - 0.06, 1.44, 7.85, 0.04, 0.04, 0.62, brass);
+  addBox(GW - 0.1, 0.86, 7.85, 0.06, 0.58, 0.36, '#e6e1d8');
+  addBox(GW - 0.1, 1.06, 7.85, 0.065, 0.06, 0.36, '#c3d1bc');
+  /* 토일렛 브러시 (벽 쪽) */
+  addCyl(GW - 0.16, 0.45, 4.85, 0.3, 0.05, 0.055, '#f3f0ea', { seg: 12 });
+
+  /* ── 4) 샤워 앞 매트 + 벽 수납 선반 ── */
+  addBox(16.2, 0.002, 2.62, 1.3, 0.02, 0.6, '#e9e5dc');
+  addBox(16.2, 0.022, 2.62, 1.12, 0.008, 0.44, '#cfd6cc');
+  /* 세면대 옆 오크 오픈 선반 (벽) */
+  addBox(GW - 0.12, 0.9, 7.05, 0.22, 0.035, 0.44, '#c79c6e');
+  addBox(GW - 0.12, 1.4, 7.05, 0.22, 0.035, 0.44, '#c79c6e');
+  addCyl(GW - 0.14, 1.435, 6.95, 0.12, 0.05, 0.055, '#f3f0ea', { seg: 10 });
+  addCyl(GW - 0.14, 1.435, 7.15, 0.09, 0.045, 0.05, '#a9bba0', { seg: 10 });
+  addCyl(GW - 0.14, 0.935, 7.0, 0.1, 0.06, 0.07, '#e6c3b4', { seg: 12 });
+  addBox(GW - 0.14, 0.935, 7.2, 0.14, 0.14, 0.12, '#f3efe7');
 }
 
 /* ══════════════════════════════════════════════════════════════
    7. 참깨 (cream maltipoo), hearts, flames, weather particles
    ══════════════════════════════════════════════════════════════ */
-const ROAM = { x0: 1.0, x1: 7.6, z0: 4.5, z1: 7.5 };
-const dog = { x: 4.6, z: 6.0, tx: 5.3, tz: 5.8, dir: 0.4, wait: 1.0, state: 'idle', eatT: 0, jumpT: 0, phase: 0, wag: 0, gotoBowl: false };
+const ROAM = { x0: 1.0, x1: 8.0, z0: 4.6, z1: 8.4 };
+const dog = { x: 4.8, z: 6.9, tx: 5.5, tz: 6.6, dir: 0.4, wait: 1.0, state: 'idle', eatT: 0, jumpT: 0, phase: 0, wag: 0, gotoBowl: false };
 let hearts = [];
 const flames = [];
 let flameAcc = 0;
@@ -1564,7 +2207,7 @@ function dogBowlPos() {
 function blockedAt(x, z) {
   for (const it of state.items) {
     if (it.stored) continue;
-    if (it.type === 'rug' || it.type === 'dogbed' || it.type === 'dogbowl' || it.type === 'cushion' || it.type === 'stool') continue;
+    if (it.type === 'rug' || it.type === 'roundrug' || it.type === 'nosework' || it.type === 'dogbed' || it.type === 'dogbowl' || it.type === 'cushion' || it.type === 'stool') continue;
     const L = LIBS[it.type]; if (!L) continue;
     const ex = (it.rot % 2 === 0 ? L.w : L.d) / 2 + 0.16, ez = (it.rot % 2 === 0 ? L.d : L.w) / 2 + 0.16;
     if (Math.abs(x - it.x) < ex && Math.abs(z - it.z) < ez) return true;
@@ -1582,7 +2225,7 @@ function pickDogTarget() {
     const x = rnd(ROAM.x0, ROAM.x1), z = rnd(ROAM.z0, ROAM.z1);
     if (!blockedAt(x, z)) return [x, z, false];
   }
-  return [4.6, 6.0, false];
+  return [4.8, 6.8, false];
 }
 function updateDog(dt) {
   dog.wag += dt * (dog.state === 'eat' ? 6 : (dog.state === 'walk' ? 11 : 4.5));
@@ -1676,7 +2319,7 @@ function overlapTest(it) {
   const e = extents(it);
   for (const o of state.items) {
     if (o.stored || o.uid === it.uid) continue;
-    if (it.type === 'rug' || o.type === 'rug') continue;
+    if (FLAT_TYPES[it.type] || FLAT_TYPES[o.type]) continue;
     const f = extents(o);
     if (Math.abs(it.x - o.x) < (e[0] + f[0]) - 0.06 && Math.abs(it.z - o.z) < (e[1] + f[1]) - 0.06) return true;
   }
@@ -2047,7 +2690,7 @@ function validateItems(arr) {
   if (!Array.isArray(arr)) return null;
   const out = [];
   for (const raw of arr) {
-    if (out.length >= 90) break;
+    if (out.length >= 160) break;
     const it = Array.isArray(raw) ? { type: raw[0], x: raw[1], z: raw[2], rot: raw[3], ci: raw[4], stored: false } : raw;
     if (!it || typeof it.type !== 'string' || !Object.prototype.hasOwnProperty.call(LIBS, it.type)) continue;
     const x = Number(it.x), z = Number(it.z);
@@ -2058,7 +2701,7 @@ function validateItems(arr) {
     const ex = (rot % 2 === 0 ? L.w : L.d) / 2, ez = (rot % 2 === 0 ? L.d : L.w) / 2;
     out.push({ type: it.type, x: clamp(x, 0.1 + ex, GW - 0.1 - ex), z: clamp(z, 0.1 + ez, GD - 0.1 - ez), rot: rot, ci: ci, stored: !!it.stored });
   }
-  return out.length ? out : null;
+  return out;
 }
 function adoptItems(items) {
   let maxUid = 0;
@@ -2080,9 +2723,10 @@ function saveSlots() {
   try { localStorage.setItem(K_SLOTS, JSON.stringify(slots)); } catch (e) {}
 }
 function loadAll() {
+  let hadLayout = false;
   try {
     const raw = localStorage.getItem(K_LAYOUT);
-    if (raw) { const j = JSON.parse(raw); const items = validateItems(j && j.items ? j.items : j); if (items) state.items = items; }
+    if (raw) { const j = JSON.parse(raw); const items = validateItems(j && j.items ? j.items : j); if (items) { state.items = items; hadLayout = true; } }
   } catch (e) {}
   try {
     const raw = localStorage.getItem(K_THEME);
@@ -2113,7 +2757,7 @@ function loadAll() {
       }
     }
   } catch (e) {}
-  if (!state.items.length) state.items = defaultLayout();
+  if (!hadLayout) state.items = defaultLayout();
   for (const it of state.items) if (!it.uid) it.uid = state.nextUid++;
 }
 
@@ -2152,7 +2796,7 @@ function encodeCurrent(slot) {
   const items = slot ? slot.items : state.items;
   const compact = {
     v: 1, w: slot ? slot.wall : theme.wall, f: slot ? slot.floor : theme.floor,
-    it: items.filter(i => !i.stored).slice(0, 80).map(i => [i.type, Math.round(i.x * 100) / 100, Math.round(i.z * 100) / 100, i.rot, i.ci]),
+    it: items.filter(i => !i.stored).slice(0, 120).map(i => [i.type, Math.round(i.x * 100) / 100, Math.round(i.z * 100) / 100, i.rot, i.ci]),
   };
   return b64urlEncode(JSON.stringify(compact));
 }
@@ -2214,7 +2858,7 @@ function collidesAt(it, x, z) {
   const e = extents({ type: it.type, rot: it.rot });
   for (const o of state.items) {
     if (o.stored || o.uid === it.uid) continue;
-    if (o.type === 'rug' || it.type === 'rug') continue;
+    if (FLAT_TYPES[o.type] || FLAT_TYPES[it.type]) continue;
     const f = extents(o);
     if (Math.abs(x - o.x) < e[0] + f[0] - 0.02 && Math.abs(z - o.z) < e[1] + f[1] - 0.02) return true;
   }
@@ -2265,6 +2909,13 @@ function unstoreItem(uid) {
 function doReset() {
   pushUndo(); adoptItems(defaultLayout()); saveLayout(); refreshSel(); refreshTools(); toast('기본 배치로 되돌렸어요');
 }
+function clearRoom() {
+  /* 이동식 가구 전부 치워 텅 빈 도화지로 — 취소(Undo)로 복구 가능, 벽·바닥 색은 유지 */
+  pushUndo();
+  state.items = []; selUid = null; hidePalette();
+  saveLayout(); refreshSel(); refreshTools(); renderStored();
+  toast('방을 모두 비웠어요 — 취소로 되돌릴 수 있어요');
+}
 function saveSlot(k, name) {
   const nm = (String(name || '').trim() || (k + '안')).slice(0, 18);
   slots[k] = {
@@ -2301,7 +2952,7 @@ function zoneView(key) {
   const zH = Math.min(above / (bs * upU), below / (bs * dnU));
   const zW = (W - 24) / (bs * (zw + Math.sin(Math.abs(yaw)) * zd + 0.7));
   goal.yaw = yaw; goal.pitch = pitch; goal.tx = (z.x0 + z.x1) / 2; goal.tz = (z.z0 + z.z1) / 2;
-  goal.zoom = clamp(Math.min(zW, zH), 1.05, 4.8);
+  goal.zoom = clamp(Math.min(zW, zH), ZMIN, 4.8);
 }
 function setZone(key) {
   activeZone = key;
@@ -2496,16 +3147,45 @@ function updateThemeUI() {
   for (const b of $$('#weatherPop button')) b.classList.toggle('on', Number(b.dataset.w) === theme.weather);
   refreshTools();
 }
+let catFilter = 'all';
+function fmtDim(v) { return String(Math.round(v * 100) / 100); }
+function buildCatChips() {
+  const wrap = $('#catChips'); wrap.textContent = '';
+  for (const c of CATEGORIES) {
+    const b = document.createElement('button');
+    b.className = 'cat-chip' + (c.id === catFilter ? ' on' : '');
+    b.type = 'button';
+    b.dataset.cat = c.id;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(c.id === catFilter));
+    b.textContent = c.name;
+    b.addEventListener('click', () => {
+      catFilter = c.id;
+      for (const x of $$('#catChips .cat-chip')) { const on = x.dataset.cat === catFilter; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); }
+      buildCatalog();
+      const body = wrap.parentElement; if (body && body.scrollTo) { try { body.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} }
+    });
+    wrap.appendChild(b);
+  }
+}
 function buildCatalog() {
   const grid = $('#catGrid'); grid.textContent = '';
-  for (const type of CATALOG_ORDER) {
+  const list = CATALOG_ORDER.filter(t => catFilter === 'all' || LIBS[t].cat === catFilter);
+  for (const type of list) {
     const L = LIBS[type];
     const b = document.createElement('button'); b.className = 'cat-btn';
+    b.setAttribute('aria-label', L.name + ' 놓기');
     const em = document.createElement('span'); em.className = 'em'; em.textContent = L.emoji;
     const nm = document.createElement('span'); nm.className = 'cname'; nm.textContent = L.name;
-    b.append(em, nm);
+    const sz = document.createElement('span'); sz.className = 'csize'; sz.textContent = fmtDim(L.w) + '×' + fmtDim(L.d) + 'm';
+    b.append(em, nm, sz);
     b.addEventListener('click', () => addFromCatalog(type));
     grid.appendChild(b);
+  }
+  const cnt = $('#catCount');
+  if (cnt) {
+    const cname = (CATEGORIES.find(c => c.id === catFilter) || CATEGORIES[0]).name;
+    cnt.textContent = (catFilter === 'all' ? '가구 ' + list.length + '종' : cname + ' ' + list.length + '종') + ' · 새로 놓기';
   }
 }
 function buildThemeSwatches() {
@@ -2676,6 +3356,10 @@ function bindUI() {
   $('#tRedo').addEventListener('click', doRedo);
   $('#tSnap').addEventListener('click', () => { theme.snap = !theme.snap; saveTheme(); refreshTools(); toast(theme.snap ? '그리드 스냅 켜짐' : '그리드 스냅 꺼짐 (자유 이동)'); });
   $('#tReset').addEventListener('click', () => { $('#confirm').classList.add('show'); });
+  for (const b of $$('.js-clear-room')) b.addEventListener('click', () => { $('#clearConfirm').classList.add('show'); });
+  $('#clrCancel').addEventListener('click', () => $('#clearConfirm').classList.remove('show'));
+  $('#clrOk').addEventListener('click', () => { $('#clearConfirm').classList.remove('show'); clearRoom(); });
+  $('#clearConfirm').addEventListener('click', (e) => { if (e.target === $('#clearConfirm')) $('#clearConfirm').classList.remove('show'); });
   /* sheet */
   $('#sheetClose').addEventListener('click', closeSheet);
   $('#scrim').addEventListener('click', closeSheet);
@@ -2699,7 +3383,7 @@ function bindUI() {
     try { ta.focus(); ta.select(); document.execCommand('copy'); toast('복사했어요 🔗'); } catch (e) { toast('길게 눌러 복사해 주세요'); }
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { closeSheet(); closeWeatherPop(); hidePalette(); $('#confirm').classList.remove('show'); $('#shotModal').classList.remove('show'); $('#shareModal').classList.remove('show'); }
+    if (e.key === 'Escape') { closeSheet(); closeWeatherPop(); hidePalette(); $('#confirm').classList.remove('show'); $('#clearConfirm').classList.remove('show'); $('#shotModal').classList.remove('show'); $('#shareModal').classList.remove('show'); }
   });
 }
 
@@ -2740,7 +3424,7 @@ function init() {
   loadAll();
   const fromHash = readHashLayout();
   resize();
-  buildCatalog(); buildThemeSwatches(); renderSlots(); renderStored();
+  buildCatChips(); buildCatalog(); buildThemeSwatches(); renderSlots(); renderStored();
   updateThemeUI(); refreshSel(); refreshTools();
   bindUI();
   if (fromHash) setTimeout(() => toast('공유된 배치를 불러왔어요 🔗'), 350);
